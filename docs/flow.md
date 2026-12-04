@@ -35,7 +35,12 @@ psql $DATABASE_URL -f supabase/rebuild/00_rebuild_all.sql
 python -m scripts.scraping.scraper --date YYYY-MM-DD
 # または期間指定
 python -m scripts.scraping.scraper --start-date YYYY-MM-DD --end-date YYYY-MM-DD --season 2026-27
+
+# 日次運用の入口（JST。対象日を省略すると実行日のJST日付）
+python -m scripts.scraping.daily_batch --date YYYY-MM-DD --season 2026-27
 ```
+
+日次バッチは、対象日の結果を取得できた場合にJSONを置き換えます。取得失敗（終了コード1）や試合詳細不足（終了コード3）の場合は既存JSONを保持します。試合がない日は終了コード0と `no_games` を記録します。詳しくは [日次バッチ](../scraper/README.md#日次バッチ) を参照してください。
 
 #### 失敗分のみ再取得して月次JSONへマージ
 

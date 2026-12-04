@@ -39,6 +39,28 @@ python -m scripts.scraping.scraper --date 2026-09-24
 python -m scripts.scraping.scraper --date 2026-09-24 --season 2026-27
 ```
 
+### 日次バッチ
+
+日次運用では、JSTの日付を基準に専用入口を実行します。`--date`を省略すると実行時のJST日付を対象にします。
+
+```bash
+# 対象日と保存先だけ確認
+python -m scripts.scraping.daily_batch --date 2026-09-24 --season 2026-27 --dry-run
+
+# 2026-09-24（JST）の試合を取得
+python -m scripts.scraping.daily_batch --date 2026-09-24 --season 2026-27
+```
+
+取得に成功すると、シーズンディレクトリ内の対象日JSONを一時ファイル経由で置き換えます。同じ日の再実行でも同一の `ScheduleKey` は1試合として扱います。`play_by_play` は取得しません。
+
+| 終了コード | 状態 | JSON |
+|---|---|---|
+| 0 | 取得成功、または試合なし。ログの `success` と `no_games` で区別 | 対象日の結果を保存 |
+| 1 | スケジュールまたは試合詳細の取得・解析に失敗 | 既存ファイルを保持 |
+| 3 | 試合詳細が未公開、または試合集計・両チームのボックススコアが揃っていない | 既存ファイルを保持 |
+
+失敗・詳細不足の場合は、ログで対象日と該当する `ScheduleKey` を確認し、同じ日付を再実行します。
+
 ### 期間指定
 
 ```bash

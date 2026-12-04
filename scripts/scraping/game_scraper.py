@@ -19,6 +19,14 @@ from scripts.db.config import BASE_URL, HEADERS, SCRAPER_ROOT
 SCHEDULE_KEY_PATTERN = re.compile(r'ScheduleKey=(\d+)')
 
 
+class ScheduleFetchError(RuntimeError):
+    """The schedule API did not return a usable response after retries."""
+
+
+class _MissingGameContext(RuntimeError):
+    """The detail page does not contain the game context."""
+
+
 def _game_detail_fetch_log_path() -> Path:
     log_dir = SCRAPER_ROOT / 'logs'
     log_dir.mkdir(parents=True, exist_ok=True)
@@ -284,7 +292,12 @@ def _resolve_schedule_api_year(season: str, target_date: date) -> int:
     return target_date.year
 
 
-def _fetch_schedule_topics(target_date: date, schedule_api_year: int) -> list[str]:
+def _fetch_schedule_topics(
+    target_date: date,
+    schedule_api_year: int,
+    *,
+    raise_on_failure: bool = False,
+) -> list[str]:
     url = f'{BASE_URL}/schedule/'
     params = {
         'data_format': 'json',
@@ -297,7 +310,7 @@ def _fetch_schedule_topics(target_date: date, schedule_api_year: int) -> list[st
     }
     # NOTE:
     # schedule API はヘッダに敏感で 503 invalid headers を返すことがあるため、
-    # game_detail よりも軽量なヘッダでリトライし、最終失敗時は [] を返して処理継続する。
+    # game_detail よりも軽量なヘッダでリトライする。
     headers = {
         'User-Agent': HEADERS.get('User-Agent', 'Mozilla/5.0'),
         'Accept': 'application/json, text/javascript, */*; q=0.01',
@@ -314,10 +327,10 @@ def _fetch_schedule_topics(target_date: date, schedule_api_year: int) -> list[st
             response = requests.get(url, params=params, headers=headers, timeout=30)
             response.raise_for_status()
             payload = response.json()
-            topics = payload.get('topics', [])
-            if isinstance(topics, list):
+            topics = payload.get('topics', None if raise_on_failure else [])
+            if isinstance(topics, list) and all(isinstance(topic, str) for topic in topics):
                 return topics
-            last_error = 'topics is not a list'
+            last_error = 'topics is missing or is not a list of strings'
         except Exception as exc:
             last_error = str(exc)
 
@@ -332,9 +345,11 @@ def _fetch_schedule_topics(target_date: date, schedule_api_year: int) -> list[st
             'url': requests.Request('GET', url, params=params).prepare().url,
             'attempts': max_attempts,
             'error': _summarize_error(last_error),
-            'result': 'failed_return_empty_topics',
+            'result': 'failed' if raise_on_failure else 'failed_return_empty_topics',
         }
     )
+    if raise_on_failure:
+        raise ScheduleFetchError(f'{target_date}: {_summarize_error(last_error)}')
     return []
 
 
@@ -474,7 +489,7 @@ def _extract_context_data(html: str) -> dict[str, Any]:
     if start < 0:
         # Include a short head snippet to aid debugging when this occurs
         snippet = html[:1000].replace('\n', ' ')
-        raise RuntimeError(f"Failed to find contexts JSON in game_detail HTML. html_head={snippet!r}")
+        raise _MissingGameContext(f"Failed to find contexts JSON in game_detail HTML. html_head={snippet!r}")
 
     # advance to the first '{'
     while index < len(html) and html[index] != '{':
@@ -674,7 +689,7 @@ def fetch_game_context(
                 schedule_key=schedule_key,
                 tab=tab,
                 url=response.url,
-                outcome='extract_failed',
+                outcome='missing_game_context' if isinstance(exc, _MissingGameContext) else 'extract_failed',
                 status_code=response.status_code,
                 candidate_dates=candidate_dates,
                 error=str(exc),
@@ -841,6 +856,9 @@ def scrape_date_range_games(
     season: str,
     include_play_by_play: bool = False,
     max_retries: int = 3,
+    *,
+    raise_on_schedule_failure: bool = False,
+    fetch_audit: dict[int, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """指定期間の試合データをスクレイピングして返す"""
     day_to_keys: dict[str, list[int]] = {}
@@ -853,7 +871,7 @@ def scrape_date_range_games(
     while current <= end_date:
         if current > start_date:
             time.sleep(1.0)  # スロットリング: schedule API リクエスト間の待機
-        topics = _fetch_schedule_topics(current, schedule_api_year)
+        topics = _fetch_schedule_topics(current, schedule_api_year, raise_on_failure=raise_on_schedule_failure)
         keys = _extract_schedule_keys_from_topics(topics)
         schedule_score_map.update(_extract_schedule_score_map_from_topics(topics))
         day_to_keys[current.isoformat()] = keys
@@ -868,7 +886,8 @@ def scrape_date_range_games(
 
     # Build mapping schedule_key -> candidate mapped dates (list)
     schedule_key_to_dates = _build_schedule_key_to_mapped_date(day_to_keys)
-    fetch_audit: dict[int, dict[str, Any]] = {}
+    if fetch_audit is None:
+        fetch_audit = {}
 
     # Fetch contexts preferring tabs whose contexts date matches candidates
     # スロットリング: リクエスト間に 1〜3 秒のランダム待機を挿入してレートリミットを回避
@@ -913,7 +932,6 @@ def scrape_date_range_games(
 
 def output_path_for_date_range(season: str, start_date: date, end_date: date) -> Path:
     output_dir = season_data_directory(season)
-    output_dir.mkdir(parents=True, exist_ok=True)
     if start_date == end_date:
         return output_dir / f'games_{season}_{start_date.isoformat()}.json'
     return output_dir / f'games_{season}_{start_date.isoformat()}_{end_date.isoformat()}.json'
@@ -952,6 +970,7 @@ def save_date_range_games(
         max_retries=max_retries,
     )
     output_path = output_path_for_date_range(season, start_date, end_date)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
     output_path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding='utf-8')
     return output_path
 
