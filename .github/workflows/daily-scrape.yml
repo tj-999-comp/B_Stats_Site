@@ -29,7 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
           # 取得結果・ログは今回の実行で生成する。
@@ -38,7 +38,7 @@ jobs:
             /scraper/requirements.txt
           sparse-checkout-cone-mode: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
 
@@ -75,7 +75,7 @@ jobs:
 
       - name: Upload daily scrape results and logs
         if: ${{ !cancelled() && steps.daily.outcome != 'skipped' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: b-league-daily-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
