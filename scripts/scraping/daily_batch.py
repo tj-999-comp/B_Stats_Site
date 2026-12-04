@@ -7,12 +7,16 @@ import json
 import logging
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from tempfile import NamedTemporaryFile
+from typing import Any
 
 from scripts.db.config import SEASONS
-from scripts.scraping.game_scraper import output_path_for_date_range, save_date_range_games
+from scripts.scraping.game_scraper import ScheduleFetchError, output_path_for_date_range, scrape_date_range_games
 
 
 JST = timezone(timedelta(hours=9))
+DETAILS_UNAVAILABLE = 3
+_UNAVAILABLE_DETAIL_OUTCOMES = {'missing_game_context', 'empty_game_payload', 'minimal_html_fallback'}
 logger = logging.getLogger(__name__)
 
 
@@ -52,6 +56,20 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _write_batch_output(output_path: Path, payload: dict[str, Any]) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_file = NamedTemporaryFile(
+        mode='w', encoding='utf-8', dir=output_path.parent, delete=False,
+    )
+    temporary_path = Path(temporary_file.name)
+    try:
+        with temporary_file:
+            json.dump(payload, temporary_file, ensure_ascii=False, indent=2)
+        temporary_path.replace(output_path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
 def run_batch(
     *,
     target_date: date,
@@ -78,27 +96,53 @@ def run_batch(
         target_date,
         output_path,
     )
-    saved_path = save_date_range_games(
-        target_date,
-        target_date,
-        season,
-        include_play_by_play=False,
-        max_retries=max_retries,
-    )
-    payload = json.loads(Path(saved_path).read_text(encoding='utf-8'))
-    failed_keys = payload.get('failed_schedule_keys', [])
-    game_count = payload.get('game_count', 0)
-    logger.info(
-        'Daily batch completed: season=%s target_date_jst=%s games=%s failed_schedule_keys=%s output=%s',
-        season,
-        target_date,
-        game_count,
-        len(failed_keys) if isinstance(failed_keys, list) else 'unknown',
-        saved_path,
-    )
-    if isinstance(failed_keys, list) and failed_keys:
-        logger.error('Daily batch has failed schedule keys: %s', failed_keys)
+    fetch_audit: dict[int, dict[str, Any]] = {}
+    try:
+        payload = scrape_date_range_games(
+            target_date,
+            target_date,
+            season,
+            include_play_by_play=False,
+            max_retries=max_retries,
+            raise_on_schedule_failure=True,
+            fetch_audit=fetch_audit,
+        )
+    except ScheduleFetchError as exc:
+        logger.error('Schedule fetch failed. Output retained: %s (%s)', output_path, exc)
         return 1
+
+    failed_keys = []
+    unavailable_keys = []
+    for game in payload['games']:
+        schedule_key = game['schedule_key']
+        detail_sections = (game['summaries'], game['home_boxscores'], game['away_boxscores'])
+        if all(isinstance(section, list) and section for section in detail_sections):
+            continue
+        outcomes = {attempt['outcome'] for attempt in fetch_audit[schedule_key]['attempts']}
+        if outcomes - _UNAVAILABLE_DETAIL_OUTCOMES or (game.get('error') and not outcomes):
+            failed_keys.append(schedule_key)
+        else:
+            unavailable_keys.append(schedule_key)
+
+    if failed_keys or unavailable_keys:
+        logger.error(
+            'Daily batch incomplete: games=%s failed_schedule_keys=%s unavailable_detail_keys=%s. Output retained: %s',
+            payload['game_count'],
+            failed_keys,
+            unavailable_keys,
+            output_path,
+        )
+        return 1 if failed_keys else DETAILS_UNAVAILABLE
+
+    _write_batch_output(output_path, payload)
+    logger.info(
+        'Daily batch completed: season=%s target_date_jst=%s status=%s games=%s output=%s',
+        season,
+        target_date,
+        'success' if payload['game_count'] else 'no_games',
+        payload['game_count'],
+        output_path,
+    )
     return 0
 
 
