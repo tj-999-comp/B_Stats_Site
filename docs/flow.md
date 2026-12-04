@@ -140,7 +140,21 @@ python -m scripts.db.upsert_games \
 
 2026-09-23の実行結果（2026-09-24 JST確認）は、`teams=4`、`games=2`、`game_team_stats=4`、`players=47`、`player_game_stats=47`、`play_by_play=0`だった。`points_validation`の監査行は4件、スコア欠損・シュート式不一致・変換後不一致・欠落・余剰・重複はすべて0件だった。
 
-このdry-runはlive DBの`player_id_map`を取得しないため、実投入前には通常経路での読み取り確認を別途行う。検証で不一致が1件でも出た場合は、DB変更へ進まず入力JSONまたは取得結果を確認する。
+対象ファイルの全件を明示してdry-runすると、2026-09-22（ScheduleKey `506381`）は1試合・チーム成績2行・選手成績24行、2026-09-23（ScheduleKey `506389`、`506385`）は2試合・チーム成績4行・選手成績47行となる。2日間を合わせた変換キーの重複は0件だった。
+
+`--dry-run` はDBへ接続せず、旧選手IDを変換しない。live DBの`player_id_map`を読み込んで名寄せも含めて確認する場合は、入力を明示して次を実行する。読み取り後もUPSERTは行わない。
+
+```bash
+python -m scripts.db.upsert_games \
+  --input scraper/data/season_2026-2027/games_2026-27_2026-09-22.json \
+  --dry-run --with-player-id-map
+
+python -m scripts.db.upsert_games \
+  --input scraper/data/season_2026-2027/games_2026-27_2026-09-23.json \
+  --dry-run --with-player-id-map
+```
+
+この確認では接続先の`SUPABASE_URL`、参照できた名寄せ行数、変換後の各行数、主キー重複数を照合する。secret値や選手ID一覧はログや作業記録に残さず、集計値だけを記録する。live DBへ接続できない場合は名寄せ確認未完了として扱い、通常のdry-run結果と混同しない。得点不一致、行の欠落・余剰・重複、または名寄せによる主キー衝突が1件でもあれば投入へ進まない。
 
 ### 未投入データの追いつきフロー（2026-08-13時点）
 
