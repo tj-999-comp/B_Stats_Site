@@ -832,9 +832,26 @@ def _extract_player_game_stats(payload: dict[str, Any], player_id_map: dict[str,
     return rows
 
 
-def run(input_path: Path, dry_run: bool = False, with_play_by_play: bool = False) -> None:
+def _validate_unique_keys(
+    rows: list[dict[str, Any]],
+    key_fields: tuple[str, ...],
+    table_name: str,
+) -> int:
+    keys = [tuple(row[field] for field in key_fields) for row in rows]
+    duplicate_count = len(keys) - len(set(keys))
+    if duplicate_count:
+        raise ValueError(f'{table_name} has {duplicate_count} duplicate conflict keys')
+    return duplicate_count
+
+
+def run(
+    input_path: Path,
+    dry_run: bool = False,
+    with_play_by_play: bool = False,
+    include_player_id_map: bool = False,
+) -> None:
     payload = json.loads(input_path.read_text(encoding='utf-8'))
-    player_id_map = fetch_player_id_map() if not dry_run else {}
+    player_id_map = fetch_player_id_map() if include_player_id_map or not dry_run else {}
     if player_id_map:
         print(f'player_id_map: {len(player_id_map)} 件読み込み済み')
 
@@ -845,6 +862,16 @@ def run(input_path: Path, dry_run: bool = False, with_play_by_play: bool = False
     players = _extract_players(payload, player_id_map=player_id_map or None)
     player_game_stats = _extract_player_game_stats(payload, player_id_map=player_id_map or None)
     play_by_play = _extract_play_by_play(payload) if with_play_by_play else []
+    duplicate_counts = {
+        'games': _validate_unique_keys(games, ('schedule_key',), 'games'),
+        'game_team_stats': _validate_unique_keys(
+            game_team_stats, ('schedule_key', 'team_id'), 'game_team_stats'
+        ),
+        'players': _validate_unique_keys(players, ('player_id',), 'players'),
+        'player_game_stats': _validate_unique_keys(
+            player_game_stats, ('schedule_key', 'player_id'), 'player_game_stats'
+        ),
+    }
 
     print(f'input={input_path}')
     print(
@@ -854,6 +881,9 @@ def run(input_path: Path, dry_run: bool = False, with_play_by_play: bool = False
         f'play_by_play={len(play_by_play)}'
     )
     print(f'with_play_by_play={with_play_by_play}')
+    print('duplicate_conflict_keys: ' + ' '.join(
+        f'{table}={count}' for table, count in duplicate_counts.items()
+    ))
     print(
         'points_validation: '
         + ' '.join(f'{key}={value}' for key, value in points_validation.items())
@@ -878,11 +908,18 @@ def main() -> None:
     parser.add_argument('--input', type=str, default='', help='Path to games_***_opening_week.json')
     parser.add_argument('--dry-run', action='store_true', help='Validate transform without DB upsert')
     parser.add_argument(
+        '--with-player-id-map',
+        action='store_true',
+        help='Read player_id_map and include ID normalization in a dry-run. Requires --dry-run.',
+    )
+    parser.add_argument(
         '--with-play-by-play',
         action='store_true',
         help='play_by_play テーブルも upsert する（データ量大・運用上非推奨のためデフォルト無効）',
     )
     args = parser.parse_args()
+    if args.with_player_id_map and not args.dry_run:
+        parser.error('--with-player-id-map は --dry-run と併用してください')
 
     data_dir = SCRAPER_ROOT / 'data'
     input_path = Path(args.input) if args.input else _latest_games_json(data_dir)
@@ -890,6 +927,7 @@ def main() -> None:
         input_path=input_path,
         dry_run=args.dry_run,
         with_play_by_play=args.with_play_by_play,
+        include_player_id_map=args.with_player_id_map,
     )
 
 
