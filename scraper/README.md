@@ -61,6 +61,8 @@ python -m scripts.scraping.daily_batch --date 2026-09-24 --season 2026-27
 
 失敗・詳細不足の場合は、ログで対象日と該当する `ScheduleKey` を確認し、同じ日付を再実行します。
 
+GitHub Actionsでの定期実行・再実行は [Workflowの運用手順](../docs/workflows.md#daily-scrapeyml--bleague試合データの日次取得) を参照してください。
+
 ### 期間指定
 
 ```bash
