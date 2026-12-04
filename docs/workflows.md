@@ -1,6 +1,6 @@
 # GitHub Actions ワークフロー解説
 
-更新日: 2026-08-29
+更新日: 2026-12-04
 
 `.github/workflows/` 配下にある各 yml ファイルの内容を説明します。
 
@@ -8,6 +8,7 @@
 
 | workflow | 外部処理の認証方式 | 参照するSecret・token | 権限と対象 |
 |---|---|---|---|
+| `daily-scrape.yml` | B.LEAGUE公式サイトの公開HTTP | GitHub Actions内蔵token | checkoutは `contents: read`。取得結果とログをActions artifactに保存 |
 | `scrape.yml` | Supabase Secret key | `SUPABASE_URL`、`SUPABASE_SECRET_KEYS` | Bリーグデータの取得・Supabase投入。server-side専用 |
 | `migrate.yml` | PostgreSQL password | `SUPABASE_DB_PASSSWORD` | Supabase接続用。現行workflowのSecret名は綴りを含めこの表記 |
 | `deploy-pages.yml` | GitHub Actions内蔵token、Pages OIDC | `GITHUB_TOKEN`、`SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEYS` | Pages artifactの公開とビルド時の公開キー。Contents writeは不要 |
@@ -43,6 +44,20 @@ GitHub Actions Secretの登録状態は、値を取得せず、管理権限でSe
 
 ---
 
+## daily-scrape.yml — B.LEAGUE試合データの日次取得
+
+- **定期実行**は毎日03:00 JST（18:00 UTC）を予定時刻とし、実行時点のJST前日分を取得します。シーズンは日次バッチの既定値を使います。
+- **手動実行**は Actions の **Daily B.League game scrape → Run workflow** から行います。`target_date` はJSTの `YYYY-MM-DD`、`season` は例として `2026-27` を指定できます。空欄の場合は定期実行と同じ規則です。`dry_run` を有効にすると、公式サイトへアクセスせず対象日・シーズン・保存先を確認できます。
+- 定期実行と手動実行は同じキューで直列に処理します。結果は実行・試行ごとの `b-league-daily-<run_id>-<run_attempt>` artifactに保存します。このWorkflowはSupabaseのSecretを使わず、DB投入は別工程です。
+
+| 終了コード | Actionsの結果と成果物 |
+|---|---|
+| 0 | 取得成功または試合なし。対象日JSONとログを保存し、ログで `success` と `no_games` を区別します。dry-runではログを保存します。 |
+| 1 | 取得・解析失敗。今回のログに失敗内容を保存します。 |
+| 3 | 試合詳細が未公開または不足。ログに対象の `ScheduleKey` を保存します。 |
+
+失敗・詳細不足の場合は、artifactの `daily_batch.log` と、生成されていれば `schedule_fetch_log.json`・`game_detail_fetch_log.json` を確認します。試合詳細が公開されるか通信が回復したら、**Run workflow** で元の対象日とシーズンを明示して再実行します。同じ日の再取得で失敗したキーも再取得され、完成済みのJSONは以前の実行のartifactに残ります。日付を省略した実行の **Re-run jobs** では、その時点のJST前日が選ばれます。
+
 ## scrape.yml — Bリーグ統計データのスクレイピング
 
 **ファイル:** `.github/workflows/scrape.yml`
@@ -53,15 +68,14 @@ GitHub Actions Secretの登録状態は、値を取得せず、管理権限でSe
 |---|---|
 | `workflow_dispatch` | GitHub UI または API からの手動実行 |
 
-> スクレイピングの頻度が必要になった場合は、`schedule` トリガー（例: `cron: '0 15 * * *'`）を追加することで定期実行に切り替えられます。
+日次の取得は [daily-scrape.yml](#daily-scrapeyml--bleague試合データの日次取得) で扱います。
 
 ### 処理概要
 
 1. リポジトリをチェックアウト
 2. Python 3.11 をセットアップ
 3. `scraper/requirements.txt` の依存パッケージをインストール
-4. `python -m scripts.scraping.scraper` を実行し、Bリーグ公式サイトからデータを取得して Supabase に保存
-   - `play_by_play` はデータ量が大きいため運用上インポートしない（`--with-play-by-play` フラグ未使用）
+4. 引数なしで `python -m scripts.scraping.scraper` を起動し、後段で `python -m scripts.db.upsert_games` を実行
 
 ### 必要なシークレット
 
@@ -70,7 +84,7 @@ GitHub Actions Secretの登録状態は、値を取得せず、管理権限でSe
 | `SUPABASE_URL` | Supabase プロジェクトの URL |
 | `SUPABASE_SECRET_KEYS` | Supabase の Secret key（旧service_role相当） |
 
-`workflow_dispatch`だけが定義されており、現行workflowは定期実行しません。通常版のscraperは後段の`python -m scripts.db.upsert_games`まで実行します。
+`workflow_dispatch` だけが定義されています。現行の引数なし呼び出しではスクレイパーが取得を開始せず、後段の投入CLIも入力省略時はシーズン別ディレクトリを探索しません。
 
 ---
 
