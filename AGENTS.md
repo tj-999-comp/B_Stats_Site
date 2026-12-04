@@ -65,7 +65,7 @@ python -m pip install -r scraper/requirements.txt
 - `pnpm-lock.yaml` を依存変更なしに書き換えない。依存変更時は該当 `package.json` と lockfile を同じ差分に含める。
 - ローカル DB 接続が必要な場合だけ `scraper/.env.example` を元に `scraper/.env` を用意する。スクレイパー／DB用の実装上の変数名は `SUPABASE_URL` と複数形の `SUPABASE_SECRET_KEYS` である。
 - Web の公開接続情報は各アプリの `.env.local` に `NEXT_PUBLIC_SUPABASE_URL` と `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` を置く。
-- `.env`、`.env.local`、`memo.md` は秘密情報を含み得るローカルファイルである。内容を表示、ログ出力、回答への転載、コミットをしない。
+- `.env` と `.env.local` は秘密情報を含み得るローカルファイルである。内容を表示、ログ出力、回答へ転載、コミットしない。`memo.md` も秘密情報を含み得るため、原則として同様に扱うが、ユーザーがこの会話で明示的に許可した場合に限り、依頼された範囲で取得・表示してよい。`memo.md` はいかなる場合もコミットしない。
 
 ## ディレクトリ別の編集方針
 
