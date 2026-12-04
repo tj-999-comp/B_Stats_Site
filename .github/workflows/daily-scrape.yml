@@ -2,8 +2,8 @@ name: Daily B.League game scrape
 
 on:
   schedule:
-    # 18:00 UTC = 翌日 03:00 JST
-    - cron: '0 18 * * *'
+    # 05:00〜15:00 UTC = 同じ対象日の 14:00〜24:00 JST
+    - cron: '0 5-15 * * *'
   workflow_dispatch:
     inputs:
       target_date:
@@ -54,7 +54,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p scraper/logs
-          target_date="${INPUT_TARGET_DATE:-$(TZ=Asia/Tokyo date --date=yesterday +%F)}"
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            # 24:00 JSTの回も直前の日中と同じ日付を対象にする。
+            target_date="$(date -u +%F)"
+          else
+            target_date="${INPUT_TARGET_DATE:-$(TZ=Asia/Tokyo date --date=yesterday +%F)}"
+          fi
           args=(--date "$target_date")
           if [[ -n "$INPUT_SEASON" ]]; then
             args+=(--season "$INPUT_SEASON")

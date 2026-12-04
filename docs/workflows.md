@@ -46,8 +46,8 @@ GitHub Actions Secretの登録状態は、値を取得せず、管理権限でSe
 
 ## daily-scrape.yml — B.LEAGUE試合データの日次取得
 
-- **定期実行**は毎日03:00 JST（18:00 UTC）を予定時刻とし、実行時点のJST前日分を取得します。シーズンは日次バッチの既定値を使います。
-- **手動実行**は Actions の **Daily B.League game scrape → Run workflow** から行います。`target_date` はJSTの `YYYY-MM-DD`、`season` は例として `2026-27` を指定できます。空欄の場合は定期実行と同じ規則です。`dry_run` を有効にすると、公式サイトへアクセスせず対象日・シーズン・保存先を確認できます。
+- **定期実行**は毎日14:00〜24:00 JSTの毎正時（05:00〜15:00 UTC）に、その日の試合を取得します。24:00は直前の日中と同じ対象日の最終回です。シーズンは日次バッチの既定値を使います。GitHub Actionsの混雑時は起動が遅延したり、予定されていた実行が省略されたりすることがあります。 [GitHub Actionsの定期実行仕様](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
+- **手動実行**は Actions の **Daily B.League game scrape → Run workflow** から行います。`target_date` はJSTの `YYYY-MM-DD`、`season` は例として `2026-27` を指定できます。空欄の場合、対象日はJST前日、シーズンは日次バッチの既定値です。`dry_run` を有効にすると、公式サイトへアクセスせず対象日・シーズン・保存先を確認できます。
 - 定期実行と手動実行は同じキューで直列に処理します。結果は実行・試行ごとの `b-league-daily-<run_id>-<run_attempt>` artifactに保存します。このWorkflowはSupabaseのSecretを使わず、DB投入は別工程です。
 
 | 終了コード | Actionsの結果と成果物 |
@@ -56,7 +56,7 @@ GitHub Actions Secretの登録状態は、値を取得せず、管理権限でSe
 | 1 | 取得・解析失敗。今回のログに失敗内容を保存します。 |
 | 3 | 試合詳細が未公開または不足。ログに対象の `ScheduleKey` を保存します。 |
 
-失敗・詳細不足の場合は、artifactの `daily_batch.log` と、生成されていれば `schedule_fetch_log.json`・`game_detail_fetch_log.json` を確認します。試合詳細が公開されるか通信が回復したら、**Run workflow** で元の対象日とシーズンを明示して再実行します。同じ日の再取得で失敗したキーも再取得され、完成済みのJSONは以前の実行のartifactに残ります。日付を省略した実行の **Re-run jobs** では、その時点のJST前日が選ばれます。
+失敗・詳細不足の場合は、artifactの `daily_batch.log` と、生成されていれば `schedule_fetch_log.json`・`game_detail_fetch_log.json` を確認します。試合詳細が公開されるか通信が回復したら、**Run workflow** で元の対象日とシーズンを明示して再実行します。同じ日の再取得で失敗したキーも再取得され、完成済みのJSONは以前の実行のartifactに残ります。**Re-run jobs** で日付の指定がない場合は、再実行時の日時から対象日を計算します。
 
 ## scrape.yml — Bリーグ統計データのスクレイピング
 
