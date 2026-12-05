@@ -53,10 +53,10 @@ GitHub Actions Secretの登録状態は、値を取得せず、管理権限でSe
 | 終了コード | Actionsの結果と成果物 |
 |---|---|
 | 0 | 取得成功または試合なし。対象日JSONとログを保存し、ログで `success` と `no_games` を区別します。dry-runではログを保存します。 |
-| 1 | 取得・解析失敗。今回のログに失敗内容を保存します。 |
-| 3 | 試合詳細が未公開または不足。ログに対象の `ScheduleKey` を保存します。 |
+| 1 | 取得・解析失敗。Workflowもfailureになり、今回のログに失敗内容を保存します。 |
+| 3 | 試合詳細が未公開または不足。Workflowはfailureにせず、warningとStep Summaryで `pending` と対象キーを示します。不完全なJSONは保存しません。 |
 
-失敗・詳細不足の場合は、artifactの `daily_batch.log` と、生成されていれば `schedule_fetch_log.json`・`game_detail_fetch_log.json` を確認します。試合詳細が公開されるか通信が回復したら、**Run workflow** で元の対象日とシーズンを明示して再実行します。同じ日の再取得で失敗したキーも再取得され、完成済みのJSONは以前の実行のartifactに残ります。**Re-run jobs** で日付の指定がない場合は、再実行時の日時から対象日を計算します。
+failure・pendingの場合はartifactの `daily_batch.log` と、生成されていれば `schedule_fetch_log.json`・`game_detail_fetch_log.json` を確認します。pendingの `daily_batch.log` には対象キー、欠けた詳細セクション、タブ別outcomeを記録します。試合詳細が公開されるか通信が回復したら、後続の定期実行または **Run workflow** で元の対象日とシーズンを指定して再取得します。同じ日の再取得で未取得キーも再取得され、完成済みJSONは成功した実行のartifactに残ります。**Re-run jobs** で日付の指定がない場合は、再実行時の日時から対象日を計算します。
 
 ## scrape.yml — Bリーグ統計データのスクレイピング
 

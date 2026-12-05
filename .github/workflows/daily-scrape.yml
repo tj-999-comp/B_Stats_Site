@@ -70,6 +70,12 @@ jobs:
 
           exit_code=0
           python -m scripts.scraping.daily_batch "${args[@]}" 2>&1 | tee scraper/logs/daily_batch.log || exit_code=$?
+          if [[ "$exit_code" == "3" ]]; then
+            printf '日次バッチ状態: pending（試合詳細の公開待ち）\n\n' >> "$GITHUB_STEP_SUMMARY"
+            grep 'Daily batch pending:' scraper/logs/daily_batch.log >> "$GITHUB_STEP_SUMMARY" || true
+            echo "::warning title=Daily scrape pending::試合詳細の公開待ちです。後続の定期実行で再確認します。"
+            exit 0
+          fi
           printf '日次バッチ終了コード: `%s`\n' "$exit_code" >> "$GITHUB_STEP_SUMMARY"
           exit "$exit_code"
 

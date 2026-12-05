@@ -57,9 +57,9 @@ python -m scripts.scraping.daily_batch --date 2026-09-24 --season 2026-27
 |---|---|---|
 | 0 | 取得成功、または試合なし。ログの `success` と `no_games` で区別 | 対象日の結果を保存 |
 | 1 | スケジュールまたは試合詳細の取得・解析に失敗 | 既存ファイルを保持 |
-| 3 | 試合詳細が未公開、または試合集計・両チームのボックススコアが揃っていない | 既存ファイルを保持 |
+| 3 | 試合詳細が未公開、または試合集計・両チームのボックススコアが揃っていない（pending） | 既存ファイルを保持 |
 
-失敗・詳細不足の場合は、ログで対象日と該当する `ScheduleKey` を確認し、同じ日付を再実行します。
+pendingの場合、日次Workflowはfailureにせずwarningとして記録し、後続の定期実行で再確認します。Step Summaryとartifactの `daily_batch.log` で対象 `ScheduleKey`、欠けた詳細セクション、タブ別outcomeを確認できます。通信・HTTP・解析の実障害は引き続きfailureになります。未完成JSONは出力せず、成功するまで既存ファイルを保持します。
 
 GitHub Actionsでの定期実行・再実行は [Workflowの運用手順](../docs/workflows.md#daily-scrapeyml--bleague試合データの日次取得) を参照してください。
 
