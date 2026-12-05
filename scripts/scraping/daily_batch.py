@@ -113,26 +113,65 @@ def run_batch(
 
     failed_keys = []
     unavailable_keys = []
+    pending_details = []
     for game in payload['games']:
         schedule_key = game['schedule_key']
-        detail_sections = (game['summaries'], game['home_boxscores'], game['away_boxscores'])
-        if all(isinstance(section, list) and section for section in detail_sections):
+        detail_sections = {
+            'summaries': game['summaries'],
+            'home_boxscores': game['home_boxscores'],
+            'away_boxscores': game['away_boxscores'],
+        }
+        missing_sections = [
+            name
+            for name, section in detail_sections.items()
+            if not isinstance(section, list) or not section
+        ]
+        if not missing_sections:
             continue
-        outcomes = {attempt['outcome'] for attempt in fetch_audit[schedule_key]['attempts']}
+
+        audit = fetch_audit.get(schedule_key, {})
+        attempts = audit.get('attempts', [])
+        outcomes = {attempt['outcome'] for attempt in attempts}
         if outcomes - _UNAVAILABLE_DETAIL_OUTCOMES or (game.get('error') and not outcomes):
             failed_keys.append(schedule_key)
         else:
             unavailable_keys.append(schedule_key)
+            pending_details.append({
+                'schedule_key': schedule_key,
+                'missing_sections': missing_sections,
+                'source_tab': game.get('source_tab'),
+                'final_reason': audit.get('final_reason'),
+                'attempts': [
+                    {
+                        key: attempt[key]
+                        for key in ('tab', 'status_code', 'outcome', 'error', 'retried')
+                        if key in attempt
+                    }
+                    for attempt in attempts
+                ],
+            })
 
     if failed_keys or unavailable_keys:
-        logger.error(
-            'Daily batch incomplete: games=%s failed_schedule_keys=%s unavailable_detail_keys=%s. Output retained: %s',
+        details_json = json.dumps(pending_details, ensure_ascii=False, separators=(',', ':'))
+        if failed_keys:
+            logger.error(
+                'Daily batch failed: games=%s failed_schedule_keys=%s pending_detail_keys=%s pending_details=%s. No complete JSON was written: %s',
+                payload['game_count'],
+                failed_keys,
+                unavailable_keys,
+                details_json,
+                output_path,
+            )
+            return 1
+
+        logger.warning(
+            'Daily batch pending: games=%s pending_detail_keys=%s pending_details=%s. No complete JSON was written: %s',
             payload['game_count'],
-            failed_keys,
             unavailable_keys,
+            details_json,
             output_path,
         )
-        return 1 if failed_keys else DETAILS_UNAVAILABLE
+        return DETAILS_UNAVAILABLE
 
     _write_batch_output(output_path, payload)
     logger.info(
