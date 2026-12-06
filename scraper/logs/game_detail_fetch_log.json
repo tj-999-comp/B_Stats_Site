@@ -1183,5 +1183,55 @@
     "failed_count": 0,
     "failed_schedule_keys": [],
     "failed_games": []
+  },
+  {
+    "run_at": "2026-12-05T12:44:10.998416+00:00",
+    "season": "2026-27",
+    "start_date": "2026-09-24",
+    "end_date": "2026-09-30",
+    "game_count": 23,
+    "failed_count": 0,
+    "failed_schedule_keys": [],
+    "failed_games": []
+  },
+  {
+    "run_at": "2026-12-05T13:01:23.986771+00:00",
+    "season": "2026-27",
+    "start_date": "2026-10-01",
+    "end_date": "2026-10-31",
+    "game_count": 127,
+    "failed_count": 0,
+    "failed_schedule_keys": [],
+    "failed_games": []
+  },
+  {
+    "run_at": "2026-12-05T13:09:22.773795+00:00",
+    "season": "2026-27",
+    "start_date": "2026-11-01",
+    "end_date": "2026-11-30",
+    "game_count": 79,
+    "failed_count": 0,
+    "failed_schedule_keys": [],
+    "failed_games": []
+  },
+  {
+    "run_at": "2026-12-05T13:11:17.664108+00:00",
+    "season": "2026-27",
+    "start_date": "2026-12-04",
+    "end_date": "2026-12-04",
+    "game_count": 6,
+    "failed_count": 0,
+    "failed_schedule_keys": [],
+    "failed_games": []
+  },
+  {
+    "run_at": "2026-12-05T13:18:04.640898+00:00",
+    "season": "2026-27",
+    "start_date": "2026-12-05",
+    "end_date": "2026-12-05",
+    "game_count": 4,
+    "failed_count": 0,
+    "failed_schedule_keys": [],
+    "failed_games": []
   }
 ]
