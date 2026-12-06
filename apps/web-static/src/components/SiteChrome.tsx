@@ -33,7 +33,7 @@ export function SiteChrome({ children }: Readonly<{ children: React.ReactNode }>
         <div className="container header-inner">
           <Link className="brand" href="/" onClick={closeMenu} aria-label="B.LEAGUE STATS 概要へ">
             <span className="brand-mark" aria-hidden="true">B</span>
-            <span>B <em>STATS</em></span>
+            <span>B <em>Stats</em> <em>Site</em></span>
           </Link>
           <nav className="site-nav desktop-nav" aria-label="メインナビゲーション">
             {navigationItems.slice(0, 4).map((item) => <Link key={item.href} href={item.href}>{item.label}</Link>)}
@@ -59,7 +59,7 @@ export function SiteChrome({ children }: Readonly<{ children: React.ReactNode }>
       {children}
       <footer className="site-footer">
         <div className="container footer-inner">
-          <span>B STATS / 非公式ファンサイト</span>
+          <span>B Stats Site / 非公式ファンサイト</span>
           <span>公開データをもとにした統計ビューア</span>
         </div>
       </footer>

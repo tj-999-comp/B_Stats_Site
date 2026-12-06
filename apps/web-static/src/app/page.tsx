@@ -36,8 +36,7 @@ export default function HomePage() {
       <section className="hero">
         <div className="container hero-inner">
           <div className="hero-copy-block">
-            <p className="eyebrow">B STATS / FOR B.LEAGUE FANS</p>
-            <h1>B STATS</h1>
+            <h1>B Stats Site</h1>
             <p className="hero-copy">B.LEAGUEの公開データをもとにした、非公式の第三者ファン統計ビューア。</p>
             <div className="hero-actions">
               {seasons.length > 0 && <SeasonSelect seasons={seasons} value={season} onChange={setSeason} />}
@@ -116,7 +115,7 @@ export default function HomePage() {
 
             <section className="archive-note" id="about" aria-label="このサイトについて">
               <p className="eyebrow">ABOUT THIS SITE</p>
-              <p>B STATSは、B.LEAGUE公式公開情報をもとにした第三者ファンサイトです。公式情報・観戦体験を補助する統計ビューアとして、集計方法と更新時点を明示して運営します。順位・ランキングは当サイト集計です。</p>
+              <p>B Stats Siteは、B.LEAGUE公式公開情報をもとにした第三者ファンサイトです。公式情報・観戦体験を補助する統計ビューアとして、集計方法と更新時点を明示して運営します。順位・ランキングは当サイト集計です。</p>
               <span>PUBLIC DATA / {season}</span>
             </section>
           </>
