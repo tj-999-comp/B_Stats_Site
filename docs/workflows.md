@@ -8,7 +8,7 @@
 
 | workflow | 外部処理の認証方式 | 参照するSecret・token | 権限と対象 |
 |---|---|---|---|
-| `daily-scrape.yml` | B.LEAGUE公式サイトの公開HTTP | GitHub Actions内蔵token | checkoutは `contents: read`。取得結果とログをActions artifactに保存 |
+| `daily-scrape.yml` | B.LEAGUE公式サイトの公開HTTP、Supabase | GitHub Actions内蔵token、`SUPABASE_URL`、`SUPABASE_SECRET_KEYS` | scrapeは `contents: read`、JSON保存jobは `contents: write`、upsert jobはDB Secretを利用 |
 | `scrape.yml` | Supabase Secret key | `SUPABASE_URL`、`SUPABASE_SECRET_KEYS` | Bリーグデータの取得・Supabase投入。server-side専用 |
 | `migrate.yml` | PostgreSQL password | `SUPABASE_DB_PASSSWORD` | Supabase接続用。現行workflowのSecret名は綴りを含めこの表記 |
 | `deploy-pages.yml` | GitHub Actions内蔵token、Pages OIDC | `GITHUB_TOKEN`、`SUPABASE_URL`、`SUPABASE_PUBLISHABLE_KEYS` | Pages artifactの公開とビルド時の公開キー。Contents writeは不要 |
@@ -44,19 +44,25 @@ GitHub Actions Secretの登録状態は、値を取得せず、管理権限でSe
 
 ---
 
-## daily-scrape.yml — B.LEAGUE試合データの日次取得
+## daily-scrape.yml — B.LEAGUE試合データの日次取得・保存・投入
 
 - **定期実行**は毎日14:00〜24:00 JSTの毎正時（05:00〜15:00 UTC）に、その日の試合を取得します。24:00は直前の日中と同じ対象日の最終回です。シーズンは日次バッチの既定値を使います。GitHub Actionsの混雑時は起動が遅延したり、予定されていた実行が省略されたりすることがあります。 [GitHub Actionsの定期実行仕様](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule)
 - **手動実行**は Actions の **Daily B.League game scrape → Run workflow** から行います。`target_date` はJSTの `YYYY-MM-DD`、`season` は例として `2026-27` を指定できます。空欄の場合、対象日はJST前日、シーズンは日次バッチの既定値です。`dry_run` を有効にすると、公式サイトへアクセスせず対象日・シーズン・保存先を確認できます。
-- 定期実行と手動実行は同じキューで直列に処理します。結果は実行・試行ごとの `b-league-daily-<run_id>-<run_attempt>` artifactに保存します。このWorkflowはSupabaseのSecretを使わず、DB投入は別工程です。
+- 定期実行と手動実行は同じキューで直列に処理します。GitHub Actionsの混雑時には起動が遅れることがあります。
+- `main` で取得が完了すると、対象日のJSONを `scraper/data/season_YYYY-YYYY/` へ保存し、そのファイルだけをコミットします。JSONを保存したコミットSHAを指定して、次のjobが同じ保存済みJSONを読み込みます。
+- 試合が1件以上ある場合、まず `python -m scripts.db.upsert_games --input <対象JSON> --dry-run --with-player-id-map` でDB上の選手ID対応を含めて変換・重複キー・得点整合性を確認し、成功後に同じ入力で通常モードを実行してSupabaseへupsertします。`play_by_play` は投入しません。
+- 試合なしの日は0件JSONをリポジトリへ保存し、DB upsertは実行しません。pending、取得失敗、dry-runではJSON保存とDB upsertを行いません。不完全なデータをDBへ流さず、artifactには実行ログを残します。
+- DB投入には `SUPABASE_URL` と `SUPABASE_SECRET_KEYS` のGitHub Actions Secretが必要です。`SUPABASE_SECRET_KEYS` が未登録または無効の場合、JSONのリポジトリ保存後にupsert jobが失敗するため、Secretを登録・確認してから再実行してください。値は表示・ログ出力しません。
+- 自動保存とDB投入は `main` で起動した実行だけを対象にします。手動実行はActionsのWorkflow dispatchで `main` を選択してください。`dry_run` では公式サイトへのアクセス、リポジトリ保存、DB更新を行いません。
+- 各実行のJSONとログは `b-league-daily-<run_id>-<run_attempt>` artifactにも保存されます。JSONのリポジトリ保存後にDB jobが失敗した場合は、同じ対象日・シーズンで **Run workflow** を実行し、保存済み内容を再取得・保存してから冪等なupsertを再試行できます。
 
 | 終了コード | Actionsの結果と成果物 |
 |---|---|
-| 0 | 取得成功または試合なし。対象日JSONとログを保存し、ログで `success` と `no_games` を区別します。dry-runではログを保存します。 |
+| 0 | 取得成功または試合なし。`main` の通常実行では対象日JSONをリポジトリへ保存します。試合がある場合はdry-run検証後にDBへupsertし、試合なしではDB投入を省略します。 |
 | 1 | 取得・解析失敗。Workflowもfailureになり、今回のログに失敗内容を保存します。 |
-| 3 | 試合詳細が未公開または不足。Workflowはfailureにせず、warningとStep Summaryで `pending` と対象キーを示します。不完全なJSONは保存しません。 |
+| 3 | 試合詳細が未公開または不足。Workflowはfailureにせず、warningとStep Summaryで `pending` と対象キーを示します。不完全なJSONはリポジトリへ保存せず、DB投入もしません。 |
 
-failure・pendingの場合はartifactの `daily_batch.log` と、生成されていれば `schedule_fetch_log.json`・`game_detail_fetch_log.json` を確認します。pendingの `daily_batch.log` には対象キー、欠けた詳細セクション、タブ別outcomeを記録します。試合詳細が公開されるか通信が回復したら、後続の定期実行または **Run workflow** で元の対象日とシーズンを指定して再取得します。同じ日の再取得で未取得キーも再取得され、完成済みJSONは成功した実行のartifactに残ります。**Re-run jobs** で日付の指定がない場合は、再実行時の日時から対象日を計算します。
+failure・pendingの場合はartifactの `daily_batch.log` と、生成されていれば `schedule_fetch_log.json`・`game_detail_fetch_log.json` を確認します。pendingの `daily_batch.log` には対象キー、欠けた詳細セクション、タブ別outcomeを記録します。試合詳細が公開されるか通信が回復したら、後続の定期実行または **Run workflow** で元の対象日とシーズンを指定して再取得します。DB投入jobだけが失敗した場合は、同じ対象日・シーズンの **Run workflow** で保存・upsertを再試行します。**Re-run jobs** で日付の指定がない場合は、再実行時の日時から対象日を計算します。
 
 ## scrape.yml — Bリーグ統計データのスクレイピング
 

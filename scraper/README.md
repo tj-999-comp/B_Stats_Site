@@ -61,7 +61,9 @@ python -m scripts.scraping.daily_batch --date 2026-09-24 --season 2026-27
 
 pendingの場合、日次Workflowはfailureにせずwarningとして記録し、後続の定期実行で再確認します。Step Summaryとartifactの `daily_batch.log` で対象 `ScheduleKey`、欠けた詳細セクション、タブ別outcomeを確認できます。通信・HTTP・解析の実障害は引き続きfailureになります。未完成JSONは出力せず、成功するまで既存ファイルを保持します。
 
-GitHub Actionsでの定期実行・再実行は [Workflowの運用手順](../docs/workflows.md#daily-scrapeyml--bleague試合データの日次取得) を参照してください。
+GitHub Actionsで`main`から実行した場合、完成JSONは `scraper/data/season_YYYY-YYYY/` にコミットされます。試合が1件以上あるJSONは、保存後に同じコミット上のファイルを `scripts.db.upsert_games` のdry-runで検証し、成功後にSupabaseへupsertします。試合なしの日はJSONだけを保存し、pending・失敗・dry-runでは保存とupsertを行いません。upsertにはGitHub Actions Secretの `SUPABASE_URL` と `SUPABASE_SECRET_KEYS` が必要です。
+
+GitHub Actionsでの定期実行・再実行は [Workflowの運用手順](../docs/workflows.md) を参照してください。
 
 ### 期間指定
 
