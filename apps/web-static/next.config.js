@@ -3,7 +3,7 @@ const nextConfig = {
   output: 'export',
   trailingSlash: true,
   basePath: '/B_Stats_Site',
-  transpilePackages: ['@bleague-stats/shared-ui', '@bleague-stats/supabase-client'],
+  transpilePackages: ['@bleague-stats/shared-ui'],
   images: {
     unoptimized: true,
   },

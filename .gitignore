@@ -5,6 +5,8 @@ node_modules/
 # Next.js
 .next/
 out/
+/apps/web-static/public/data/
+/apps/web-static/public/.data-tmp/
 
 # Python
 __pycache__/
