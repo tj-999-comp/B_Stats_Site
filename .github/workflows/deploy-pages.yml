@@ -8,6 +8,9 @@ on:
       - 'apps/web-static/**'
       - 'packages/**'
   workflow_dispatch:
+  schedule:
+    # 日次スクレイピング（14:00〜24:00 JST）の後に公開データを更新する。
+    - cron: '30 18 * * *'
 
 permissions:
   contents: read
@@ -22,11 +25,11 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: '20'
           cache: 'pnpm'
@@ -34,18 +37,25 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Generate public static data
+        run: pnpm --filter web-static generate:data
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SECRET_KEYS: ${{ secrets.SUPABASE_SECRET_KEYS }}
+
       - name: Build static site
         run: pnpm --filter web-static build
         env:
-          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEYS }}
+          NEXT_PUBLIC_BASE_PATH: /B_Stats_Site
 
       - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: apps/web-static/out
 
   deploy:
+    # feature branchから手動実行したときは生成・ビルドだけ確認し、本番Pagesへ公開しない。
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -54,4 +64,4 @@ jobs:
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

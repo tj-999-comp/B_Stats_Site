@@ -26,7 +26,7 @@ API は試合カードと選手ID・チームID・平均スタッツを返す。
 | JWT | ログイン済みユーザーを識別する認証トークン。今回の公開Sheets関数では呼び出し元に持たせない想定。 |
 | `verify_jwt` | Supabaseの入口でJWTを必須にするかどうか。`false`は入口で必須チェックしないという意味で、DB権限を与える設定ではない。 |
 | `auth: 'none'` | Functionのコード側で、ログイン情報のない呼び出しも受け付ける設定。URLを知る人なら誰でも呼べる。 |
-| Secret / 秘密値 | DB接続キーなど、公開すると困る値。Functionのサーバー側だけに置き、Sheets・URL・Gitに書かない。 |
+| Secret / 秘密値 | DB接続キーなど、公開すると困る値。FunctionまたはGitHub Actionsのサーバー側だけに置き、Sheets・URL・ブラウザー・公開ファイル・Gitへ出さない。 |
 | RLS | DBの行ごとに「誰が読めるか」を制限する仕組み。Function入口のJWT設定とは別の確認事項。 |
 | CSV | カンマ区切りのテキスト表。Google Sheetsの`IMPORTDATA`で読み込む。 |
 | デプロイ | ローカルのFunctionをSupabase上へ公開すること。公開URLが発行され、外部から呼ばれる。 |
@@ -56,6 +56,35 @@ API は試合カードと選手ID・チームID・平均スタッツを返す。
 - EFFの計算: Sheets 上の式で行い、平均スタッツの降順に並べる。
 
 確認済みの現行DBではシーズン値は `2026-27` の形式で、シーズン開始年は `games.year = 2026`。今季だけを対象にし、来季は検索しない。将来の対戦カードはDBへ保存せず、B.LEAGUE公式サイトのスケジュールをFunctionから取得する。DB内の `games` は終了済み試合の履歴として扱う。
+
+### 静的サイトのSupabase読み取り（Issue #102）
+
+GitHub Pagesにはサーバー処理がないため、ブラウザーからDBへ直接接続する方式は使わない。PagesをビルドするときにGitHub ActionsがSupabaseから必要なデータだけを読み、公開用JSONを生成する。Next.jsの静的サイトは同じサイト内のJSONを読み込む。
+
+- JSON生成では `SUPABASE_URL` と `SUPABASE_SECRET_KEYS` をGitHub ActionsのSecretとして使う。値は生成処理の環境内だけで使い、Next.jsのブラウザー向け変数には渡さない。
+- これらは日次スクレイピングですでに使っているリポジトリSecretと同じ名前。GitHubの `Settings > Secrets and variables > Actions` で名前が登録済みかだけを確認し、値を表示・コピーしない。新しく登録する場合は、Supabase DashboardのProject URLとサーバー専用キーを使い、Publishable keyではなくSecret key（旧画面では `service_role` と表示される場合がある）を選ぶ。サーバー専用キーはRLSを迂回できるため、GitHub ActionsのSecret以外へ置かない。
+- 公開JSONに出すのは画面表示に必要な列だけ。生成物は公開サイトから誰でも取得できるため、秘密情報や公開しない列は書き出さない。
+- 生成するファイルは `seasons.json`（シーズン一覧）、`seasons/<シーズン>.json`（そのシーズンの試合・順位・選手平均得点）、`games/<schedule_key>.json`（試合詳細）。`apps/web-static/public/data/` はビルド時に生成する作業用データで、Gitへコミットしない。
+- GitHub Actionsの `Deploy to GitHub Pages` を開き、`Run workflow`で`main`を選んで実行すると、①DBから公開用データを読む、②JSONを生成、③Next.jsを静的ファイルへ変換、④GitHub Pagesへ公開、の順で進む。生成に失敗した場合は後続の公開まで進まない。
+- Pagesは毎日03:30（日本時間）に再ビルドする。日次スクレイピングの後にデータを更新する想定。すぐに更新したい場合はGitHub Actionsの `Deploy to GitHub Pages` を手動実行する。
+- Secretが不足してJSONを生成できない場合、ビルドを失敗させて古いデータを新しい公開データとして扱わない。
+- この変更はサイトの読み取り方法だけを切り替える。live DBの匿名アクセス権変更は別途ユーザーが確認して実行する。
+
+GitHub ActionsのSecretはリポジトリの `Settings > Secrets and variables > Actions` で管理する。現在の日次スクレイピングWorkflowも `SUPABASE_URL` と `SUPABASE_SECRET_KEYS` を参照する。Secretの値を確認のために画面へ表示したり、コードへ貼ったりしない。
+
+#### #102のブランチで生成・ビルドを確認する
+
+この確認は本番サイトへ公開せず、GitHub Actions上でデータ生成と静的サイトのビルドだけを行う。専用の自動テストはまだないため、処理結果とページ表示を人が確認する。
+
+1. GitHubリポジトリの `Actions` を開き、左側から `Deploy to GitHub Pages` を選ぶ。
+2. `Run workflow` を開き、ブランチ欄で `codex/issue-102-static-site-supabase` を選び、実行ボタンを押す。ブランチが一覧にない場合は、先にそのブランチのコードがGitHubへPushされていることを確認する。
+3. 実行されたWorkflowの `build` を開き、`Generate public static data` と `Build static site` の両方が成功したことを確認する。Secretの値はログへ出さない。
+4. feature branchでの実行では `deploy` が `skipped` になることを確認する。これは本番Pagesへ公開しないための正常な結果。
+5. `build` が失敗した場合は、失敗したステップのエラーを確認する。JSON生成失敗なら、SupabaseのProject URL・サーバー専用キー・GitHub Secret名・DB列名を確認する。秘密値そのものをログへ貼らない。
+6. `build` が成功したら、Artifacts欄に `github-pages` があればダウンロードし、展開した `data/seasons.json`、`data/seasons/<シーズン>.json`、`data/games/<schedule_key>.json` があることを確認する。JSONに選手名・試合情報が含まれることと、Secretや不要列が含まれていないことを見る。Artifactが画面に表示されない場合は、`Build static site` の成功と `deploy` のskipを確認すれば、このブランチ確認の完了条件を満たす。
+7. このブランチ実行では公開URLの画面確認は行わない。本番公開後にトップページ、試合一覧、試合詳細を開き、読み込みエラーがなく情報が表示されることを確認する。
+
+`deploy` ジョブは `main` からの実行だけ許可する設定。`main` の手動実行または日次スケジュールではビルド成功後にPagesへ公開されるため、feature branchの確認中は `main` を選ばない。
 
 ### Supabase Edge Functionを使う理由と注意点
 
@@ -280,7 +309,7 @@ Functionは、HTTPリクエストを受け取り、処理結果を返す1つの�
 
 Functionの公開設定と、Functionからテーブルを読めるかは別。公開GETを許可しても、DBのRLSが読み取りを拒否することがある。逆に、特権キーを使うとRLSを迂回するため、必要性が確認できるまで選ばない。
 
-確認した live DB では主要テーブルに匿名SELECTポリシーがある一方、ユーザーはAPI利用時に生テーブルへの匿名読み取りを制限する方針を選んだ。静的サイト側の直接読み取りも変える必要があるため、Issue #102 を #97 と #98 の間に追加している。API Functionは公開GETの入口とし、DB接続用の秘密キーをFunction側だけで使う。`auth: 'none'` はAPIを誰でも呼べるようにする設定であり、FunctionにDBの読み取り権限を与える設定ではない。秘密キーをSheets、URL、ブラウザーコード、Gitへ出さない。[Secretsの公式説明](https://supabase.com/docs/guides/functions/secrets)
+確認した live DB では主要テーブルに匿名SELECTポリシーがある。ユーザーは生テーブルへの匿名読み取りを制限する方針を選び、静的サイトをビルド時生成JSONへ切り替えることにした。API Functionは公開GETの入口とし、DB接続用の秘密キーをサーバー側だけで使う。`auth: 'none'` はAPIを誰でも呼べるようにする設定であり、FunctionにDBの読み取り権限を与える設定ではない。秘密キーをSheets、URL、ブラウザーコード、公開ファイル、Gitへ出さない。[Secretsの公式説明](https://supabase.com/docs/guides/functions/secrets)
 
 ### ステップ9: ローカル実行（今回は省略）
 

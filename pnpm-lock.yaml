@@ -17,9 +17,6 @@ importers:
       '@bleague-stats/shared-ui':
         specifier: workspace:*
         version: link:../../packages/shared-ui
-      '@bleague-stats/supabase-client':
-        specifier: workspace:*
-        version: link:../../packages/supabase-client
       '@supabase/supabase-js':
         specifier: ^2.0.0
         version: 2.97.0
