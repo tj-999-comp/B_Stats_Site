@@ -1,13 +1,13 @@
 # ファンタジー選手データ API 開発手順書
 
 作成日: 2026-12-07
-更新日: 2026-12-08
+更新日: 2026-12-11
 
 ## この手順書の目的
 
-Google スプレッドシートで、指定日に試合をするチームと選手を確認し、シーズン平均スタッツから平均 EFF を計算して高い順に並べるための読み取り専用 API を作る。初めて API を作る人が、Supabase の準備、必要ならローカル確認、公開まで順番に進められるようにする。ローカル確認は必須ではなく、この手順ではDockerを使わずに進められる。
+Google スプレッドシートで指定日の試合に出るチームと選手を確認できるよう、シーズン平均スタッツと平均 EFF を返す読み取り専用 API を作る。平均 EFF は、保存済みの試合ごとの EFF を平均して API が返す。初めて API を作る人が、Supabase の準備、必要ならローカル確認、公開まで順番に進められるようにする。ローカル確認は必須ではなく、この手順ではDockerを使わずに進められる。
 
-API は試合カードと選手ID・チームID・平均スタッツを返す。EFF の計算は Google スプレッドシートで行う。カードのレアリティ、ポジション一致、チーム編成ボーナス、最適な5人の組み合わせは計算しない。
+API は試合カードと選手ID・チームID・平均スタッツ・平均 EFF を返し、`average_eff` の降順に並べる。EFFが空欄の行は末尾、同値の場合は `schedule_key`、`team_id`、`player_id` の昇順で順序を固定する。Google スプレッドシートではこの順序で表示する。カードのレアリティ、ポジション一致、チーム編成ボーナス、最適な5人の組み合わせは計算しない。
 
 ## 先に用語を確認する
 
@@ -51,9 +51,9 @@ API は試合カードと選手ID・チームID・平均スタッツを返す。
 - 出場数: `play_time` が0より大きい試合だけを数え、DNPは平均の分母から除く。`is_playing` だけでは正の出場時間を持つ行も取りこぼすため、分母判定には使わない。
 - 移籍選手: 今季の移籍前後の出場成績を合算する。CSVの `team_id` と `team_name` は対象試合のチームを示す。
 - 今季未出場の選手: 平均を計算できないため候補から除く。
-- 平均項目の欠損: 該当値を空欄で返す。必要な平均項目のどれかが欠ける選手のEFFはSheetsで計算しない。
+- 平均項目の欠損: 該当値を空欄で返す。正の出場時間を持つ行の `efficiency` に欠損があれば、その選手の `average_eff` は空欄にする。
 - DB読み取り失敗: HTTP 500 と JSON を返し、空の正常CSVに見せない。
-- EFFの計算: Sheets 上の式で行い、平均スタッツの降順に並べる。
+- 平均 EFF: `player_game_stats.efficiency` の保存値を、`play_time` が正の試合だけで `player_id` ごとに平均し、`average_eff` 列で返す。APIはこの値の降順に並べ、欠損値は末尾、同値は `schedule_key`、`team_id`、`player_id` の昇順とする。
 
 確認済みの現行DBではシーズン値は `2026-27` の形式で、シーズン開始年は `games.year = 2026`。今季だけを対象にし、来季は検索しない。将来の対戦カードはDBへ保存せず、B.LEAGUE公式サイトのスケジュールをFunctionから取得する。DB内の `games` は終了済み試合の履歴として扱う。
 
@@ -127,33 +127,18 @@ CLIが作るサンプルFunctionはAPIキーを要求する設定の場合があ
 | `average_fouls` | 平均ファウル |
 | `average_fga` / `average_fgm` | 平均フィールドゴール試投数 / 成功数 |
 | `average_fta` / `average_ftm` | 平均フリースロー試投数 / 成功数 |
+| `average_eff` | 正の出場時間を持つ試合に保存されたEFFの平均 |
 
 列の順序は上表のとおり。対戦相手はIDのみ返し、チーム名・選手名は表示のために返す。1試合に出る両チームについて、対象チームごとに選手1人を1行として出力する。試合日の候補選手は対象チームの所属情報から選び、シーズン平均は `player_id` 単位で集計する。移籍前後で `team_id` が異なる選手も、同じ `player_id` の正の出場時間を持つ試合を合算することを、今季2チームで出場した2選手の実データで確認済み。
 
 CSVの形の例（数値・ID・名前は説明用の架空値）:
 
 ```csv
-game_date,season,schedule_key,team_id,team_name,opponent_team_id,player_id,player_name,games_played,average_points,average_total_rebounds,average_assists,average_steals,average_blocks,average_fouls_drawn,average_turnovers,average_blocks_received,average_fouls,average_fga,average_fgm,average_fta,average_ftm
-2026-12-07,2026-27,51000001,100,チームA,200,7001,選手A,10,15.2,6.1,3.4,1.2,0.8,4.1,2.0,0.3,2.1,12.0,5.5,4.0,3.0
+game_date,season,schedule_key,team_id,team_name,opponent_team_id,player_id,player_name,games_played,average_points,average_total_rebounds,average_assists,average_steals,average_blocks,average_fouls_drawn,average_turnovers,average_blocks_received,average_fouls,average_fga,average_fgm,average_fta,average_ftm,average_eff
+2026-12-07,2026-27,51000001,100,チームA,200,7001,選手A,10,15.2,6.1,3.4,1.2,0.8,4.1,2.0,0.3,2.1,12.0,5.5,4.0,3.0,17.2
 ```
 
-B.LEAGUE公式のEFFは、得点・アシスト・ブロック・スティール・被ファウル・トータルリバウンドを加点し、ターンオーバー・被ブロック・ファウル・シュート失敗を減点する。2Pと3Pの失敗数の合計は `FGA - FGM` なので、Sheets の式は次の形にできる。
-
-```text
-平均EFF = average_points
-         + average_total_rebounds
-         + average_assists
-         + average_steals
-         + average_blocks
-         + average_fouls_drawn
-         - average_turnovers
-         - average_blocks_received
-         - average_fouls
-         - (average_fga - average_fgm)
-         - (average_fta - average_ftm)
-```
-
-平均値を小数1桁などに丸めてから計算すると、丸め誤差が出る。APIは可能な限り未丸めの平均値を返す。Sheetsでは必要な平均項目がすべて数値のときだけ上式を計算し、空欄があればEFF欄も空欄にする。
+API の `average_eff` は、`player_game_stats.efficiency` に保存された試合ごとの値を、`play_time` が正の行だけで `player_id` ごとに平均した値である。平均スタッツからEFF式を再計算せず、未丸めの値を返す。EFFの定義式との過去の照合結果は、下記の #97 実データ確認結果を参照する。
 
 ### #97 の実データ確認結果と集計手順
 
@@ -171,7 +156,7 @@ B.LEAGUE公式のEFFは、得点・アシスト・ブロック・スティール
 | --- | --- | --- |
 | 出場行の判定 | `is_playing=true` は2,530行すべて正の出場時間。`is_playing=false` の3,432行中、2,884行は正の出場時間、548行はDNP。正の出場時間を持つ行は合計5,414行。 | `is_playing` ではなく、正の `play_time` を分母判定に使う。 |
 | EFF・平均項目の欠損 | 出場5,414行で公式EFF欠損0件、必要スタッツ欠損0件。 | 現在の対象データでは平均計算に必要な値が揃っている。 |
-| EFF式との照合 | 5,414行中5,363行一致、51行不一致。51行すべて公式EFFが計算値より1低い。 | 1点差は許容し、Sheetsでは平均スタッツからEFFを計算する。 |
+| EFF式との照合 | 5,414行中5,363行一致、51行不一致。51行すべて公式EFFが計算値より1低い。 | この差を確認したうえで、APIは保存済み `efficiency` を平均して返す。 |
 | 現行所属との照合 | 今季出場した351選手で有効な所属があり、全員の所属チームが最新出場時の `team_id` と一致。 | 次試合の候補選手は所属情報で選ぶ。所属情報が将来の移籍を即時反映する保証はない。 |
 | 今後の日程 | DBには今日以降の試合がなく、収録済み試合は終了済み。 | 指定日以降のカードは公式スケジュールから都度取得し、DBへ追加しない。 |
 
@@ -342,9 +327,9 @@ JSONエラーの本文例:
 
 ### ステップ11: CSVの内容を確かめる
 
-公開URLのCSVをGoogle Sheetsまたはテキストエディターで確認する。1行が「1試合の1チームの1選手」になっているか、日付・シーズン・試合ID・チームID・対戦相手ID・選手ID・表示名・出場試合数・EFF計算に必要な平均スタッツがあるかを見る。スタッフ行や、指定日（またはスキップ後の日）の対戦相手でないチームが混ざっていないことも確認する。
+公開URLのCSVをGoogle Sheetsまたはテキストエディターで確認する。1行が「1試合の1チームの1選手」になっているか、日付・シーズン・試合ID・チームID・対戦相手ID・選手ID・表示名・出場試合数・平均スタッツ・`average_eff` があるかを見る。平均EFFの降順で、空欄が末尾、同値が `schedule_key`・`team_id`・`player_id` の昇順になっているかも確認する。スタッフ行や、指定日（またはスキップ後の日）の対戦相手でないチームが混ざっていないことも確認する。
 
-平均値は小数1桁などへ先に丸めない。必要な平均項目に空欄がある選手では、Sheets側のEFF欄も空欄にする。今季は出場時間が正の行が5,414件あり、公式EFF欠損は0件だった。成績平均の分母は正の出場時間を持つ試合数とする。移籍選手の平均は同一 `player_id` の今季出場を所属チーム間で合算する。
+平均値は小数1桁などへ先に丸めない。`average_eff` は保存済み `efficiency` の平均として返し、Sheets側でEFF式を再計算しない。今季は出場時間が正の行が5,414件あり、公式EFF欠損は0件だった。平均の分母は正の出場時間を持つ試合数とする。移籍選手の平均は同一 `player_id` の今季出場を所属チーム間で合算する。
 
 ### ステップ12: Supabaseへ公開して確認する
 

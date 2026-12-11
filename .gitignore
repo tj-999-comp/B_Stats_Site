@@ -46,6 +46,7 @@ pnpm-debug.log*
 
 # supabase
 supabase_log.md
+supabase/.temp/
 
 # ???
 .turbo
