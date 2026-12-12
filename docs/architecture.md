@@ -7,7 +7,7 @@
 ## システム全体
 
 ```mermaid
-flowchart LR
+flowchart TB
     official["B.LEAGUE公式サイト<br/>日程API・試合詳細"]
     scrape["GitHub Actions<br/>daily-scrape.yml<br/>scrape / validate"]
     json["試合JSON<br/>scraper/data/season_*/"]
