@@ -8,19 +8,17 @@
 
 ```mermaid
 flowchart TB
-    official["B.LEAGUE公式サイト<br/>日程API・試合詳細"]
-    scrape["GitHub Actions<br/>daily-scrape.yml<br/>scrape / validate"]
-    json["試合JSON<br/>scraper/data/season_*/"]
-    main["B_Stats_Site main<br/>対象JSONを保存"]
-    upsert["GitHub Actions<br/>保存済みJSONをUPSERT"]
-    db[("Supabase PostgreSQL<br/>games / teams / game_team_stats<br/>players / player_game_stats")]
-    build["GitHub Actions<br/>deploy-pages.yml<br/>DB読取・公開JSON生成・build"]
-    static["静的サイト成果物<br/>HTML / JS / data/*.json"]
-    pages["GitHub Pages"]
-    browser["利用者のブラウザ<br/>静的JSONを読み込み表示"]
+    subgraph update["取得・DB更新"]
+        direction LR
+        official["B.LEAGUE公式サイト<br/>日程・試合詳細"] --> scrape["日次取得<br/>GitHub Actions"] --> json["取得JSON"] --> main["mainへ保存"] --> upsert["検証・UPSERT"] --> db[("Supabase PostgreSQL")]
+    end
 
-    official --> scrape --> json --> main --> upsert --> db
-    db --> build --> static --> pages --> browser
+    subgraph publish["静的公開・表示"]
+        direction LR
+        build["Pages build<br/>DB読取・JSON生成"] --> static["静的HTML・JSON"] --> pages["GitHub Pages"] --> browser["ブラウザ表示"]
+    end
+
+    update -->|Supabaseから表示データを生成| publish
 ```
 
 ## スタッツ1件の流れ: 試合詳細のホームチーム得点
