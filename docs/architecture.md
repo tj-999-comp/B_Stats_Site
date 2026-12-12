@@ -8,17 +8,79 @@
 
 ```mermaid
 flowchart TB
-    subgraph update["取得・DB更新"]
+    subgraph acquisition["1. 外部データ取得"]
         direction LR
-        official["B.LEAGUE公式サイト<br/>日程・試合詳細"] --> scrape["日次取得<br/>GitHub Actions"] --> json["取得JSON"] --> main["mainへ保存"] --> upsert["検証・UPSERT"] --> db[("Supabase PostgreSQL")]
+        subgraph bleague["外部サービス: B.LEAGUE公式サイト"]
+            direction TB
+            schedule["日程API"]
+            detail["試合詳細HTML"]
+            schedule --> detail
+        end
+        subgraph scrape_job["実行環境: GitHub Actions / daily-scrape.yml scrape job"]
+            direction TB
+            daily_batch["scripts.scraping.daily_batch"]
+            scraped_json["Actions runner上の取得JSON・ログ"]
+            daily_batch --> scraped_json
+        end
+        bleague --> scrape_job
     end
 
-    subgraph publish["静的公開・表示"]
+    subgraph persistence["2. リポジトリ保存・DB投入"]
         direction LR
-        build["Pages build<br/>DB読取・JSON生成"] --> static["静的HTML・JSON"] --> pages["GitHub Pages"] --> browser["ブラウザ表示"]
+        subgraph persist_job["実行環境: GitHub Actions / persist job"]
+            direction TB
+            artifact["scrape job artifactからJSON取得"]
+            save_json["対象JSONをmainへcommit"]
+            artifact --> save_json
+        end
+        subgraph repository["Gitリポジトリ: tj-999-comp/B_Stats_Site / main"]
+            direction TB
+            tracked_json["scraper/data/season_YYYY-YYYY/<br/>取得JSON (tracked)"]
+        end
+        subgraph upsert_job["実行環境: GitHub Actions / upsert job"]
+            direction TB
+            validate_json["保存commitのJSONをcheckout・dry-run検証"]
+            upsert_db["検証成功後にUPSERT"]
+            validate_json --> upsert_db
+        end
+        subgraph database["DB: Supabase project / PostgreSQL"]
+            direction TB
+            tables[("games / teams / game_team_stats<br/>players / player_game_stats")]
+        end
+        persist_job --> repository --> upsert_job --> database
     end
 
-    update -->|Supabaseから表示データを生成| publish
+    subgraph publication["3. 静的サイト生成・配信"]
+        direction LR
+        subgraph web_source["Gitリポジトリ内のソース: apps/web-static"]
+            direction TB
+            generator["scripts/generate-static-data.mjs<br/>Next.js site source"]
+        end
+        subgraph pages_job["実行環境: GitHub Actions / deploy-pages.yml build job"]
+            direction TB
+            read_db["Supabaseから表示用データを読取"]
+            generate["公開用JSON生成・Next.js export"]
+            read_db --> generate
+        end
+        subgraph site_data["ビルド成果物: Actions runner上で生成・非追跡"]
+            direction TB
+            json_data["apps/web-static/public/data/*.json"]
+            pages_artifact["apps/web-static/out/<br/>HTML / JavaScript / JSON"]
+            json_data --> pages_artifact
+        end
+        subgraph pages_host["配信環境: GitHub Pages"]
+            direction TB
+            deployed_site["公開された静的サイト"]
+        end
+        subgraph browser["利用者のブラウザ"]
+            direction TB
+            display["静的JSONを読み込んで表示"]
+        end
+        web_source --> pages_job --> site_data --> pages_host --> browser
+    end
+
+    acquisition -->|生成JSON・ログをartifactで受け渡し| persistence
+    persistence -->|Supabase上のデータをビルド時に読取| publication
 ```
 
 ## スタッツ1件の流れ: 試合詳細のホームチーム得点
