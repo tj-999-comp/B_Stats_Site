@@ -1,13 +1,13 @@
 # ファンタジー選手データ API 開発手順書
 
 作成日: 2026-12-07
-更新日: 2026-12-11
+更新日: 2026-12-12
 
 ## この手順書の目的
 
-Google スプレッドシートで指定日の試合に出るチームと選手を確認できるよう、シーズン平均スタッツと平均 EFF を返す読み取り専用 API を作る。平均 EFF は、保存済みの試合ごとの EFF を平均して API が返す。初めて API を作る人が、Supabase の準備、必要ならローカル確認、公開まで順番に進められるようにする。ローカル確認は必須ではなく、この手順ではDockerを使わずに進められる。
+Google スプレッドシートで、指定日に試合をするチームと選手を確認し、シーズン平均スタッツから平均 EFF を計算して高い順に並べるための読み取り専用 API を作る。初めて API を作る人が、Supabase の準備、必要ならローカル確認、公開まで順番に進められるようにする。ローカル確認は必須ではなく、この手順ではDockerを使わずに進められる。
 
-API は試合カードと選手ID・チームID・平均スタッツ・平均 EFF を返し、`average_eff` の降順に並べる。EFFが空欄の行は末尾、同値の場合は `schedule_key`、`team_id`、`player_id` の昇順で順序を固定する。Google スプレッドシートではこの順序で表示する。カードのレアリティ、ポジション一致、チーム編成ボーナス、最適な5人の組み合わせは計算しない。
+API は試合カードと選手ID・チームID・平均スタッツを返す。EFF の計算は Google スプレッドシートで行う。カードのレアリティ、ポジション一致、チーム編成ボーナス、最適な5人の組み合わせは計算しない。
 
 ## 先に用語を確認する
 
@@ -28,9 +28,9 @@ API は試合カードと選手ID・チームID・平均スタッツ・平均 EF
 | `auth: 'none'` | Functionのコード側で、ログイン情報のない呼び出しも受け付ける設定。URLを知る人なら誰でも呼べる。 |
 | Secret / 秘密値 | DB接続キーなど、公開すると困る値。FunctionまたはGitHub Actionsのサーバー側だけに置き、Sheets・URL・ブラウザー・公開ファイル・Gitへ出さない。 |
 | RLS | DBの行ごとに「誰が読めるか」を制限する仕組み。Function入口のJWT設定とは別の確認事項。 |
-| CSV | カンマ区切りのテキスト表。Google Sheetsの`IMPORTDATA`で読み込む。 |
+| CSV | カンマ区切りのテキスト表。Apps Scriptの`UrlFetchApp`で取得し、`Utilities.parseCsv`で表に変換する。 |
 | デプロイ | ローカルのFunctionをSupabase上へ公開すること。公開URLが発行され、外部から呼ばれる。 |
-| CORS | ブラウザー上のWebページが別ドメインのAPIを呼ぶときの制限。Sheetsの`IMPORTDATA`だけで使う場合は通常設定しない。 |
+| CORS | ブラウザー上のWebページが別ドメインのAPIを呼ぶときの制限。今回はApps Scriptのサーバー側`UrlFetchApp`から呼ぶため、ブラウザーのCORS制限には依存しない。 |
 
 迷ったら、「Functionを公開できるか」と「FunctionからDBを読めるか」は別の問題だと考える。`verify_jwt = false`にしても、DBのRLSは別に働く。
 
@@ -40,7 +40,7 @@ API は試合カードと選手ID・チームID・平均スタッツ・平均 EF
 - Function 名: `fantasy-players`
 - HTTP メソッド: `GET`
 - リクエスト: `?date=YYYY-MM-DD`（JSTの試合日）
-- 出力: UTF-8 CSV。Google Sheets の `IMPORTDATA` で読み込む。
+- 出力: UTF-8 CSV。Google Apps Script の `UrlFetchApp` でGETし、`Utilities.parseCsv` で読み込む。
 - 成功時のContent-Type: `text/csv; charset=utf-8`。エラー時は `application/json; charset=utf-8`。
 - データの更新・削除: APIからは行わない。
 - 認証: Sheetsから呼べるよう公開GETにする。入口の `verify_jwt = false` とFunctionコードの `auth: 'none'` を組み合わせる。URLを知る人は誰でも呼べるため、公開スタッツだけを返す。
@@ -51,9 +51,9 @@ API は試合カードと選手ID・チームID・平均スタッツ・平均 EF
 - 出場数: `play_time` が0より大きい試合だけを数え、DNPは平均の分母から除く。`is_playing` だけでは正の出場時間を持つ行も取りこぼすため、分母判定には使わない。
 - 移籍選手: 今季の移籍前後の出場成績を合算する。CSVの `team_id` と `team_name` は対象試合のチームを示す。
 - 今季未出場の選手: 平均を計算できないため候補から除く。
-- 平均項目の欠損: 該当値を空欄で返す。正の出場時間を持つ行の `efficiency` に欠損があれば、その選手の `average_eff` は空欄にする。
+- 平均項目の欠損: 該当値を空欄で返す。必要な平均項目のどれかが欠ける選手のEFFはSheetsで計算しない。
 - DB読み取り失敗: HTTP 500 と JSON を返し、空の正常CSVに見せない。
-- 平均 EFF: `player_game_stats.efficiency` の保存値を、`play_time` が正の試合だけで `player_id` ごとに平均し、`average_eff` 列で返す。APIはこの値の降順に並べ、欠損値は末尾、同値は `schedule_key`、`team_id`、`player_id` の昇順とする。
+- EFFの計算: Sheets 上の式で行い、平均スタッツの降順に並べる。
 
 確認済みの現行DBではシーズン値は `2026-27` の形式で、シーズン開始年は `games.year = 2026`。今季だけを対象にし、来季は検索しない。将来の対戦カードはDBへ保存せず、B.LEAGUE公式サイトのスケジュールをFunctionから取得する。DB内の `games` は終了済み試合の履歴として扱う。
 
@@ -93,13 +93,13 @@ GitHub ActionsのSecretはリポジトリの `Settings > Secrets and variables >
 | 候補 | この用途での利点 | 注意点 | 判断 |
 | --- | --- | --- | --- |
 | Supabase Edge Function | DBと同じサービス内に置ける。公開URLをSheetsから呼べる。既存プロジェクトを使える。 | 公開設定にするとURLを知る人は誰でも呼べる。DB権限は別途確認が必要。 | 採用 |
-| Google Apps Script Webアプリ | Google Sheetsと同じサービス内で作れ、HTTPヘッダーや秘密値をコードから扱える。 | Supabaseへの接続情報をApps Script側にも管理し、別のコード・公開設定・利用枠を保守することになる。 | SupabaseにAPIを置く方針に合わせて不採用 |
+| Google Apps Script Webアプリ（APIホストとして） | Google Sheetsと同じサービス内で作れ、HTTPヘッダーや秘密値をコードから扱える。 | Supabaseへの接続情報をApps Script側にも管理し、別のコード・公開設定・利用枠を保守することになる。 | APIホストとしては不採用。Sheetsに紐づくApps ScriptをAPIクライアントとして使うこととは別の判断。 |
 | VercelのAPI | HTTP APIを置ける。 | 現在このサイトにVercel版はなく、新たなアプリ・ホスティング先を保守することになる。 | 今回は採用しない |
 | Google Colab | 試験的なデータ取得や一時実行に使える。 | ランタイムは停止・削除されることがあり、常時呼び出せるAPIの置き場所には向かない。[Colab FAQ](https://research.google.com/colaboratory/faq.html) | テスト用途に限定 |
 
 2026-12-08時点で、SupabaseのFreeプランにはEdge Functionの呼び出しが組織全体で月500,000回まで含まれる。Functionごとの実行制限はメモリ256MB、CPU時間2秒、Freeプランの最大実行時間150秒。Google Apps ScriptのURL Fetch枠は個人アカウントで1日20,000回、Google Workspaceで1日100,000回だが、ユーザー単位で、変更される場合がある。現在のSupabase組織の契約プランと使用量はこの作業では確認していない。料金・上限は変わり得るため、利用開始時に[Supabase料金表](https://supabase.com/pricing)、[Functionの制限](https://supabase.com/docs/guides/functions/limits)、[Apps Scriptの割り当て](https://developers.google.com/apps-script/guides/services/quotas)を再確認する。Sheets利用の実際の使用量は各サービスのDashboardで確認する。
 
-CLIが作るサンプルFunctionはAPIキーを要求する設定の場合がある。そのままではSheetsの `IMPORTDATA` から呼べないため、公開関数として `auth: 'none'` を使う。これは呼び出し元を認証しない設定であり、DBの読み取り権限を与える設定ではない。生テーブルへの匿名読み取りは制限する方針なので、FunctionからDBを読むための秘密キーはサーバー側のFunctionにだけ置き、URL、Sheets、ブラウザーコード、Gitへ出さない。[Supabaseの公開Function認証](https://supabase.com/docs/guides/functions/auth)
+CLIが作るサンプルFunctionはAPIキーを要求する設定の場合がある。今回のFunctionはSheetsから呼べる公開GETとして `auth: 'none'` を使う。これは呼び出し元を認証しない設定であり、DBの読み取り権限を与える設定ではない。生テーブルへの匿名読み取りは制限する方針なので、FunctionからDBを読むための秘密キーはサーバー側のFunctionにだけ置き、URL、Sheets、Apps Script、Gitへ出さない。[Supabaseの公開Function認証](https://supabase.com/docs/guides/functions/auth)
 
 ### CSV に含める列
 
@@ -127,18 +127,34 @@ CLIが作るサンプルFunctionはAPIキーを要求する設定の場合があ
 | `average_fouls` | 平均ファウル |
 | `average_fga` / `average_fgm` | 平均フィールドゴール試投数 / 成功数 |
 | `average_fta` / `average_ftm` | 平均フリースロー試投数 / 成功数 |
-| `average_eff` | 正の出場時間を持つ試合に保存されたEFFの平均 |
+| `average_eff` | `player_game_stats.efficiency` のシーズン平均。Sheets側のEFF計算と照合する参考値。 |
 
-列の順序は上表のとおり。対戦相手はIDのみ返し、チーム名・選手名は表示のために返す。1試合に出る両チームについて、対象チームごとに選手1人を1行として出力する。試合日の候補選手は対象チームの所属情報から選び、シーズン平均は `player_id` 単位で集計する。移籍前後で `team_id` が異なる選手も、同じ `player_id` の正の出場時間を持つ試合を合算することを、今季2チームで出場した2選手の実データで確認済み。
+列の順序は上表のとおり。対戦相手はIDのみ返し、チーム名・選手名は表示のために返す。1試合に出る両チームについて、対象チームごとに選手1人を1行として出力する。試合日の候補選手は対象チームの所属情報から選び、シーズン平均は `player_id` 単位で集計する。移籍前後で `team_id` が異なる選手も、同じ `player_id` の正の出場時間を持つ試合を合算することを、今季2チームで出場した2選手の実データで確認済み。`average_eff` は公開FunctionのCSVに追加されている照合用の列であり、候補一覧の順位は各平均スタッツからSheets側で計算する。
 
 CSVの形の例（数値・ID・名前は説明用の架空値）:
 
 ```csv
 game_date,season,schedule_key,team_id,team_name,opponent_team_id,player_id,player_name,games_played,average_points,average_total_rebounds,average_assists,average_steals,average_blocks,average_fouls_drawn,average_turnovers,average_blocks_received,average_fouls,average_fga,average_fgm,average_fta,average_ftm,average_eff
-2026-12-07,2026-27,51000001,100,チームA,200,7001,選手A,10,15.2,6.1,3.4,1.2,0.8,4.1,2.0,0.3,2.1,12.0,5.5,4.0,3.0,17.2
+2026-12-07,2026-27,51000001,100,チームA,200,7001,選手A,10,15.2,6.1,3.4,1.2,0.8,4.1,2.0,0.3,2.1,12.0,5.5,4.0,3.0,18.9
 ```
 
-API の `average_eff` は、`player_game_stats.efficiency` に保存された試合ごとの値を、`play_time` が正の行だけで `player_id` ごとに平均した値である。平均スタッツからEFF式を再計算せず、未丸めの値を返す。EFFの定義式との過去の照合結果は、下記の #97 実データ確認結果を参照する。
+B.LEAGUE公式のEFFは、得点・アシスト・ブロック・スティール・被ファウル・トータルリバウンドを加点し、ターンオーバー・被ブロック・ファウル・シュート失敗を減点する。2Pと3Pの失敗数の合計は `FGA - FGM` なので、Sheets の式は次の形にできる。
+
+```text
+平均EFF = average_points
+         + average_total_rebounds
+         + average_assists
+         + average_steals
+         + average_blocks
+         + average_fouls_drawn
+         - average_turnovers
+         - average_blocks_received
+         - average_fouls
+         - (average_fga - average_fgm)
+         - (average_fta - average_ftm)
+```
+
+平均値を小数1桁などに丸めてから計算すると、丸め誤差が出る。APIは可能な限り未丸めの平均値を返す。Sheetsでは必要な平均項目がすべて数値のときだけ上式を計算し、空欄があればEFF欄も空欄にする。
 
 ### #97 の実データ確認結果と集計手順
 
@@ -156,7 +172,7 @@ API の `average_eff` は、`player_game_stats.efficiency` に保存された試
 | --- | --- | --- |
 | 出場行の判定 | `is_playing=true` は2,530行すべて正の出場時間。`is_playing=false` の3,432行中、2,884行は正の出場時間、548行はDNP。正の出場時間を持つ行は合計5,414行。 | `is_playing` ではなく、正の `play_time` を分母判定に使う。 |
 | EFF・平均項目の欠損 | 出場5,414行で公式EFF欠損0件、必要スタッツ欠損0件。 | 現在の対象データでは平均計算に必要な値が揃っている。 |
-| EFF式との照合 | 5,414行中5,363行一致、51行不一致。51行すべて公式EFFが計算値より1低い。 | この差を確認したうえで、APIは保存済み `efficiency` を平均して返す。 |
+| EFF式との照合 | 5,414行中5,363行一致、51行不一致。51行すべて公式EFFが計算値より1低い。 | 1点差は許容し、Sheetsでは平均スタッツからEFFを計算する。 |
 | 現行所属との照合 | 今季出場した351選手で有効な所属があり、全員の所属チームが最新出場時の `team_id` と一致。 | 次試合の候補選手は所属情報で選ぶ。所属情報が将来の移籍を即時反映する保証はない。 |
 | 今後の日程 | DBには今日以降の試合がなく、収録済み試合は終了済み。 | 指定日以降のカードは公式スケジュールから都度取得し、DBへ追加しない。 |
 
@@ -268,7 +284,7 @@ Functionは、HTTPリクエストを受け取り、処理結果を返す1つの�
 
 ### ステップ7: Sheetsから呼ぶための入口設定をする
 
-`IMPORTDATA`は呼び出し時に任意のログイン用HTTPヘッダーを追加できない。そのため、今回のAPIは公開データのみを返す公開GETエンドポイントにする。
+スプレッドシートに紐づくApps Scriptから `UrlFetchApp.fetch` でGETする。今回のAPIは公開データだけを返すため、公開GETエンドポイントとして呼び出し、Sheets側にAPIキーやSupabaseの秘密キーを置かない。
 
 1. テキストエディターでリポジトリの `supabase/config.toml` を開く。
 2. 既存の設定は削除・変更しない。ファイル末尾に次を追加する。
@@ -280,7 +296,7 @@ Functionは、HTTPリクエストを受け取り、処理結果を返す1つの�
 
 3. 保存する。
 
-この設定は「Supabase入口で、ログイン済みユーザーのJWTを必須にしない」という意味。Functionのコード側も `withSupabase({ auth: 'none' }, ...)` にして、呼び出し元のAPIキーを要求しないようにする。CLIが作ったサンプルコードに `auth: ['publishable', 'secret']` がある場合は、そのまま使わず、実装時に公開用の設定へ置き換える。Function名の`fantasy-players`と設定名が同じでないと別Functionの設定になる。
+この設定は「Supabase入口で、ログイン済みユーザーのJWTを必須にしない」という意味。Functionのコード側も `withSupabase({ auth: 'none' }, ...)` にして、呼び出し元のAPIキーを要求しないようにする。CLIが作ったサンプルコードに `auth: ['publishable', 'secret']` がある場合は、そのまま使わず、実装時に公開用の設定へ置き換える。Function名の`fantasy-players`と設定名が同じでないと別Functionの設定になる。Apps Scriptはこの公開URLへ日付だけを渡し、HTTPヘッダーへ秘密値を追加しない。
 
 この設定をすると、SheetsだけでなくURLを知る人なら誰でも呼び出せる。返却するのはチーム・選手の公開スタッツだけにし、入力日付を検査して、DBを書き換える処理を作らない。[認証の公式説明](https://supabase.com/docs/guides/functions/auth)
 
@@ -312,6 +328,7 @@ API実装後に行う確認項目。この手順ではローカル実行を省�
 | 日付を省略 | `.../fantasy-players` | HTTP 400、JSONエラー |
 | 今季内に次の試合日がない | 正しい日付 | HTTP 404、JSONエラー。来季の試合は探さない |
 | DB読み取りに失敗 | 正常な日付 | HTTP 500、JSONエラー。空の正常CSVに見せない |
+| GET以外のメソッド | POSTなど | HTTP 405、`Allow: GET`ヘッダー |
 
 JSONエラーの本文例:
 
@@ -327,9 +344,9 @@ JSONエラーの本文例:
 
 ### ステップ11: CSVの内容を確かめる
 
-公開URLのCSVをGoogle Sheetsまたはテキストエディターで確認する。1行が「1試合の1チームの1選手」になっているか、日付・シーズン・試合ID・チームID・対戦相手ID・選手ID・表示名・出場試合数・平均スタッツ・`average_eff` があるかを見る。平均EFFの降順で、空欄が末尾、同値が `schedule_key`・`team_id`・`player_id` の昇順になっているかも確認する。スタッフ行や、指定日（またはスキップ後の日）の対戦相手でないチームが混ざっていないことも確認する。
+公開URLのCSVをGoogle Sheetsまたはテキストエディターで確認する。1行が「1試合の1チームの1選手」になっているか、日付・シーズン・試合ID・チームID・対戦相手ID・選手ID・表示名・出場試合数・EFF計算に必要な平均スタッツがあるかを見る。スタッフ行や、指定日（またはスキップ後の日）の対戦相手でないチームが混ざっていないことも確認する。
 
-平均値は小数1桁などへ先に丸めない。`average_eff` は保存済み `efficiency` の平均として返し、Sheets側でEFF式を再計算しない。今季は出場時間が正の行が5,414件あり、公式EFF欠損は0件だった。平均の分母は正の出場時間を持つ試合数とする。移籍選手の平均は同一 `player_id` の今季出場を所属チーム間で合算する。
+平均値は小数1桁などへ先に丸めない。必要な平均項目に空欄がある選手では、Sheets側のEFF欄も空欄にする。今季は出場時間が正の行が5,414件あり、公式EFF欠損は0件だった。成績平均の分母は正の出場時間を持つ試合数とする。移籍選手の平均は同一 `player_id` の今季出場を所属チーム間で合算する。
 
 ### ステップ12: Supabaseへ公開して確認する
 
@@ -353,15 +370,86 @@ JSONエラーの本文例:
 
 デプロイコマンドは本番のSupabaseプロジェクトへFunctionを公開する。CLIが確認を求めたらProject RefとFunction名を読み直す。違う接続先なら中止する。
 
-## Google スプレッドシートから使う
+## Google スプレッドシートから使う（Apps Script）
 
-公開後のAPI URLをSheetsのセルに設定する。例:
+今回の構成では、Supabase Edge FunctionがAPI、Apps Scriptがスプレッドシート側の呼び出し元である。Apps ScriptをWebアプリとしてデプロイする必要はない。HTML Serviceのダイアログから `google.script.run` でサーバー側関数を呼び、その関数が `UrlFetchApp.fetch` でAPIへGETする。[HTML Serviceからサーバー関数を呼ぶ方法](https://developers.google.com/apps-script/guides/html/communication)、[UrlFetchApp](https://developers.google.com/apps-script/reference/url-fetch/url-fetch-app)、[CSV解析](https://developers.google.com/apps-script/reference/utilities/utilities#parsecsvcsv)を参照する。
+
+### スプレッドシートの構成
+
+| シート | 用途 |
+|---|---|
+| `操作` | メニューから取得日を選ぶ。日付はポップアップで選択する。 |
+| `APIデータ` | APIが返すCSVをヘッダー行ごと保存する。Apps Scriptが取得成功後に内容を更新する。 |
+| `候補一覧` | 平均スタッツから平均EFFを計算し、候補選手をEFF降順で表示する。 |
+
+### Apps Scriptの接続
+
+1. スプレッドシートで **拡張機能 > Apps Script** を開く。スプレッドシートに紐づくプロジェクトを使う。
+2. `.gs` ファイルに `API_URL`、`onOpen`、`showDatePicker`、`fetchFantasyPlayersForDate(date)` を置き、HTMLファイル `DatePicker` に日付入力と取得ボタンを置く。`.gs` ファイル名は任意だが、HTML名と `createHtmlOutputFromFile` の名前は一致させる。
+3. `API_URL` には `https://<Project Ref>.supabase.co/functions/v1/fantasy-players` の形でURLを設定する。Project Refは公開識別子であり、APIキーや秘密値をURL、Apps Script、シートへ追加しない。
+4. `onOpen` が追加する **スタッツ取得 > 試合日を選んで取得** を選び、ポップアップの日付を指定する。
+5. 取得ボタンは選択した `YYYY-MM-DD` を `google.script.run` で `fetchFantasyPlayersForDate(date)` に渡す。関数は `?date=YYYY-MM-DD` を付けてAPIをGETし、HTTP状態とCSVヘッダーを確認してから `Utilities.parseCsv` で解析する。
+6. 200以外、または想定外のCSVではエラーを表示する。検証後にだけ `APIデータ` シートを書き換える。HTTP 200でヘッダーのみの場合は、API仕様上、対象選手が0人の正常応答である。
+
+初回実行ではApps Scriptの権限確認が出る。外部リクエストとスプレッドシート編集に必要な権限だけを確認して許可する。実行が止まったように見える場合は、Apps Scriptの **実行数（Executions）** で `fetchFantasyPlayersForDate` の実行履歴とエラーを確認し、Supabase DashboardのFunctionログと時刻を照合する。`showDatePicker`だけが履歴にあり、取得関数がなければ、HTMLの取得ボタンから `google.script.run` への呼び出しがつながっていない。
+
+### 候補一覧の計算と表示
+
+`候補一覧`の見出しは次の順にする。
 
 ```text
-=IMPORTDATA("https://YOUR_PROJECT_REF.supabase.co/functions/v1/fantasy-players?date=2026-12-07")
+順位 | 平均EFF | 選手名 | チーム | 対戦相手 | 平均得点 | 平均リバウンド | 平均アシスト | 平均ブロック | 平均スティール
 ```
 
-日付を変えたときに、対戦カード、候補選手、ID、平均スタッツが切り替わることを確認する。APIエラーやデータ未更新を正常な空欄・0点と誤認しないようにする。Sheets公式の[IMPORTDATA仕様](https://support.google.com/docs/table/25273)を参照する。
+APIの1行は「1試合 × 1チーム × 1選手」で、`team_id` と `team_name`、`opponent_team_id` を含む。APIは対戦相手名ではなくIDを返す。名前表示が必要なら、`APIデータ`の `team_id` / `team_name` を対応表として `opponent_team_id` を検索する。候補一覧の平均EFFは各平均スタッツからSheets側で計算し、降順で並べる。APIの `average_eff` は元データ照合用の参考値として使い、候補一覧の計算値と差があれば両方の定義を確認する。
+
+EFFは平均スタッツを丸める前に計算する。平均項目が欠けている場合はEFFを空欄にし、順位一覧へ含めない。表示形式は `0.00` に設定すると、15も `15.00` と表示できる。順位、ID、出場試合数は整数の表示形式を維持する。
+
+### 利用時の確認
+
+| 確認 | 合格条件 |
+|---|---|
+| 日付選択 | ポップアップで選んだ日付がAPIへ渡る。 |
+| 正常取得 | `APIデータ`のCSV列とAPI応答が一致し、候補一覧に選手が表示される。 |
+| 順位 | 平均EFFの高い順に並び、順位列が1から振られる。 |
+| 日付変更 | 別日を選んで再取得すると、その日または同じシーズン内で次に試合がある日のカード・候補へ切り替わる。 |
+| エラー | HTTPエラーやCSV形式不正がポップアップに表示され、正常な0件データとして扱われない。失敗時に前回のAPIデータが残る場合は、前回取得分と分かるようにする。 |
+
+### 2026-12-11 利用者による確認結果
+
+利用者が公開APIとGoogleスプレッドシートで確認し、以下は期待どおり動作したとの報告を受けた。入力した具体的な日付とHTTPレスポンス本文は記録していない。
+
+| ケース | 利用者確認結果 |
+|---|---|
+| 有効な試合日を選び、APIから候補を取得 | 成功。APIデータがシートへ書き込まれ、候補一覧に表示された。 |
+| 別の日付へ変更 | その日付に対応する試合・候補へ切り替わった。 |
+| 試合のない日を指定 | 同一シーズン内の次の試合日へ切り替わった。 |
+| 日付形式が不正 | 期待したエラー応答になった。 |
+| シーズン内に次の試合日がない | 期待したエラー応答になった。 |
+
+この結果は利用者の実行確認に基づく。ここで個別のAPIログやレスポンス本文を独立に照合したものではない。
+
+### 2026-12-12 利用者による追加確認結果
+
+利用者から、次の2ケースも問題なく動作したと確認した。
+
+| ケース | 利用者確認結果 |
+|---|---|
+| EFF計算に必要な平均スタッツが欠損 | 不完全な選手行を正常なEFF順位として扱わないことを確認。 |
+| DB読み取り失敗 | エラーとして扱われ、正常な0件応答と誤認しないことを確認。 |
+
+この確認も利用者の実行報告に基づく。個別のAPIログやエラー本文は記録していない。
+
+不正日付、試合なし、EFF欠損、DB読み取り失敗のAPI応答は、前節の正常・異常ケース表で確認する。公開URLは認証なしで呼べるため、公開スタッツ以外を返さず、秘密値をクエリやシートへ追加しない。
+
+### 更新頻度・キャッシュ・データ鮮度
+
+- 現在のスプレッドシートは、メニューからユーザーが実行したときだけ取得する。Apps Scriptの時間主導トリガーは設定しない。
+- 取得のたびにAPIへGETする。Functionコードには `CacheService` や `Cache-Control` の明示設定がないため、アプリケーション側で前回レスポンスを再利用しない。
+- 試合日程はFunctionがB.LEAGUE公式スケジュールをリクエスト時に確認する。選手平均は、その時点でSupabaseへ保存済みの確定試合データに基づく。スクレイピング・DB投入より前の試合成績は反映されない。
+- Apps ScriptのURL Fetch利用枠とSupabase Edge Functionの契約・呼び出し枠は変更され得る。利用開始時は公式の[Apps Script割り当て](https://developers.google.com/apps-script/guides/services/quotas)、[Supabase料金](https://supabase.com/pricing)、[Edge Function制限](https://supabase.com/docs/guides/functions/limits)で現行値を確認する。
+
+日付選択ポップアップで正常終了メッセージが出た時点が直近の成功取得である。現在のシート構成では成功日時をセルへ記録しないため、前回のデータが残る場合は、取得に失敗した後の古い結果でないかをApps Scriptの実行履歴で確認する。
 
 ## Issue の進め方
 
