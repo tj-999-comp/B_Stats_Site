@@ -105,28 +105,28 @@ flowchart TB
 
 ### 公開方針（Issue #39）
 
-ユーザーはログイン機能を設けず、誰でも試合情報・成績をサイト上で見られることを希望しています。一方、公開 JSON ファイルを直接取得できる形は望んでいません。したがって、目標は「匿名で見られるサイトを維持し、単独の静的 JSON ファイルは配信しない」です。
+試合情報・成績は公開してよい情報であり、ログイン機能を設けず誰でも見られる状態を維持します。GitHub Pages ではサイト単位で公開・非公開を設定し、JSON ファイルだけを外部から拒否する設定はありません。そのため、Pages の公開サイトに含まれる試合データ JSON も一般公開される前提で、現在の方式を継続します。
 
-これはデータの秘密を守る仕組みではありません。サイトに表示する情報はブラウザーに届くため、閲覧者は開発者ツールなどで通信を確認し、表示内容を保存できます。ビルド時にデータをページへ組み込んで単独の JSON ファイルをなくすことはできますが、表示内容の取得まで防ぐことはできません。ログインによる制限は要件に含めません。
+サイトに表示する情報はブラウザーに届くため、閲覧者は開発者ツールなどで通信を確認し、表示内容を保存できます。現在は JSON ファイルとしても公開します。ログインによる制限は要件に含めません。
 
-現行の GitHub Pages 版はビルド時に `/data/*.json` を作成し、ブラウザーから直接読み込むため、この希望を満たしません。GitHub Pages の静的配信は継続し、ビルド時にデータをページやブラウザー向けコードへ組み込んで、試合データの独立 JSON ファイルを成果物へ出さない方式を別 Issue で実装します。画面の表示に必要なデータはブラウザーから確認・保存できるままです。既存の `web-vercel` は対象外です。この Issue では Pages の設定や配信方式を変更しません。[Next.js の静的 export](https://nextjs.org/docs/app/guides/static-exports) では、ビルド時に App Router の Server Components を実行して静的ページを生成できます。
+現行の GitHub Pages 版は `apps/web-static/out` をデプロイ成果物としてアップロードし、その中に `/data/*.json` を含みます。公開サイトにデプロイされた JSON は URL から取得できます。CI 内部にだけ存在し Pages へデプロイしないファイルとは扱いが異なります。サイト全体を非公開にする選択肢はありますが、このプロジェクトは個人アカウント所有のリポジトリで、GitHub Pages の private 公開機能は Enterprise Cloud を使う組織の project site 向けです。リポジトリを private に変えるだけでは公開中の Pages を private にできません。公開試合情報を扱い、匿名でのサイト閲覧を維持するため、JSON の公開も受け入れます。別の配信方式へ移行する実装 Issue は作成しません。
 
-`B_Stats_Site` リポジトリは 2026-12-13 時点で public です。リポジトリを private にすることだけでは、公開済み GitHub Pages サイトが非公開になるとは限りません。GitHub の仕様上、利用プランが許せば private リポジトリ由来の Pages もインターネットから閲覧でき、Pages 自体を private にする機能には GitHub Enterprise Cloud が必要です。GitHub Free ではリポジトリを private にした際に Pages が自動で非公開化ではなく公開停止になる場合もあります。したがって、リポジトリの可視性とサイト・JSONの公開範囲は別々に確認します。[GitHub Pages の公開元設定と公開範囲](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)、[リポジトリ可視性変更時の注意](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility)
+`B_Stats_Site` リポジトリは 2026-12-16 時点で public、所有者種別は個人アカウントです。GitHub Pages の private 公開は Enterprise Cloud を使う組織の private/internal repository からの project site が対象です。リポジトリを private にするだけでは現在の Pages を private にできず、利用プランによって公開が続くか、GitHub Free では Pages が公開停止になります。[GitHub Pages のサイト公開範囲](https://docs.github.com/en/enterprise-cloud@latest/pages/getting-started-with-github-pages/about-privately-published-github-pages-sites)、[リポジトリ可視性変更時の注意](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/managing-repository-settings/setting-repository-visibility)
 
-GitHub Pages の Settings 画面にある現在の公開設定、および未認証状態で公開 URL と JSON を取得できることは 2026-12-13 時点で直接確認できていません。workflow の設定から GitHub Actions で成果物をデプロイする構成であることは確認済みです。画面上の設定を確認する場合は Repository Settings > Pages を参照します。
+2026-12-16 に GitHub Pages API で設定を確認しました。サイトURLは `https://tj-999-comp.github.io/B_Stats_Site/`、公開状態は `public: true`、公開方式は `workflow`、HTTPS 強制は有効です。最新の `deploy-pages.yml` 実行は 2026-12-15 に成功しています。公開 URL と `data/seasons.json` への HTTP 直接アクセスは、この実行環境で DNS 解決に失敗したため応答を確認できていません。ただし workflow は `apps/web-static/out` 全体を Pages にデプロイし、生成スクリプトは `public/data/*.json` を作るため、設定と実装上、試合データ JSON は公開対象です。
 
 ### 認証とアクセス制御の現状
 
 | 対象 | 現状 |
 |---|---|
 | GitHub Pages の画面 | Supabase Auth による保護は未実施。匿名での公開を継続する方針 |
-| Pages の公開データ | 現状は JSON を静的ファイルとして公開。利用者が直接取得でき、目標の配信方式とは不一致 |
+| Pages の公開データ | デプロイ成果物内の JSON を静的ファイルとして公開。試合情報・成績の公開を許容するため現行方式を継続 |
 | スクレイピング・DB投入 | GitHub Actions のサーバー側処理が Supabase Secret を使用 |
 | Pages のJSON生成 | GitHub Actions のビルド中に Supabase Secret を使って必要な列を読み取る。Secret はブラウザー向け成果物に含めない |
 | DB policy / RLS | API 作成時にDB policyを削除した経緯がある。現在のAPI接続方式、Postgres権限、RLSの適用状態は別途確認する |
 | API | 現行APIは Fantasy 集計用。SQL学習サイトからDBを使うAPIは未作成 |
 
-画面上のログイン表示だけでは公開JSONの取得を制限できません。Issue #39 では匿名公開を維持し、GitHub Pages の成果物に試合データの独立 JSON ファイルを含めない方針を決めました。生成方式の変更は別 Issue で扱います。Fantasy 集計 API とDB権限・RLSの整理は [#40](https://github.com/tj-999-comp/JobChange/issues/40) で扱います。
+GitHub Pages の公開サイトでは、公開デプロイ成果物に含むファイルを誰でも取得できます。Issue #39 では、公開試合情報を扱いログイン機能を設けない方針に合わせ、現在の JSON 公開を受け入れて現行 Pages 方式を継続すると決めました。Fantasy 集計 API とDB権限・RLSの整理は [#40](https://github.com/tj-999-comp/JobChange/issues/40) で扱います。
 
 ## 各構成要素の役割
 
