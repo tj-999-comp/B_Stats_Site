@@ -1,6 +1,6 @@
 # デプロイガイド
 
-更新日: 2026-08-29
+更新日: 2026-12-16
 
 ## 構成1: GitHub Pages
 
@@ -9,19 +9,25 @@
 | Secret名 | 説明 |
 |---------|------|
 | `SUPABASE_URL` | SupabaseプロジェクトURL |
-| `SUPABASE_PUBLISHABLE_KEYS` | Supabase Publishable key |
+| `SUPABASE_SECRET_KEYS` | ビルド時に公開用データを読み取る Supabase Secret key |
 
 ### デプロイ手順
 
 1. GitHubリポジトリの Settings > Pages で GitHub Actionsをソースに設定
 2. 上記Secretsを設定
-3. `main`ブランチへのプッシュで自動デプロイ（`apps/web-static/`変更時）
+3. `main`ブランチへの `apps/web-static/**` または `packages/**` の変更、毎日のスケジュール、または `main` を対象にした手動実行でデプロイ（他ブランチの手動実行はビルドのみ）
 
-`web-static` は認証なしの公開閲覧で、データは公開キーを使ってブラウザからSupabaseへ読み取る。service role keyはフロントエンドへ渡さない。リポジトリサイトのURLは `https://tj-999-comp.github.io/B_Stats_Site/` を前提とし、Next.jsの `basePath` は `/B_Stats_Site` に設定する。
+`deploy-pages.yml` は Actions runner 上で `SUPABASE_URL` と `SUPABASE_SECRET_KEYS` を使い、Supabase から試合情報・成績を読み取って公開用 JSON を生成します。その JSON を含む静的サイトを GitHub Pages へデプロイします。ブラウザーは Supabase に接続せず、公開済みの静的 JSON を読み込みます。Supabase Secret はビルド時の環境変数として使い、ブラウザー向け成果物に含めません。
 
-`SUPABASE_PUBLISHABLE_KEYS`はworkflowで使うGitHub Secret名であり、ビルド後のブラウザ変数名は`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`（単数）です。Secretの登録有無や値はこの文書では確認しません。
+リポジトリサイトの想定URLは `https://tj-999-comp.github.io/B_Stats_Site/` で、Next.js の `basePath` は `/B_Stats_Site` です。
 
-B2・B3などのDB更新後は、ブラウザの再読み込みで同じ画面から参照できる。RLSを変更する場合は、Web実装とは別のDB作業としてバックアップ・検証・修正・ロールバックの手順を用意する。
+試合情報・成績は公開してよい情報として扱い、ログインなしで誰でもサイトと JSON を見られる状態を維持します。CI の内部ビルド成果物に JSON があるだけなら公開されませんが、現行 workflow は `apps/web-static/out` 全体を Pages にアップロードし、ブラウザーは `/data/*.json` を直接読み込みます。そのため `out` に含まれる試合データ JSON は Pages の公開 URL から取得できます。GitHub Pages にはファイル単位のアクセス制御がありません。表示内容をブラウザーへ届ける以上、閲覧者が開発者ツールなどで確認・保存することもできます。
+
+この公開範囲を許容し、GitHub Pages の現在の配信方式を継続します。試合情報・成績を公開できること、ログイン機能を追加しないことを理由とします。別の配信方式へ移行する実装 Issue は作成しません。
+
+リポジトリの現在の可視性は public です。2026-12-16 に GitHub Pages API で `public: true`、公開方式 `workflow`、HTTPS 強制有効を確認しました。最新の Pages workflow は 2026-12-15 に成功しています。JSON URL への直接 HTTP 取得は実行環境の DNS 解決に失敗して未確認ですが、サイト設定と workflow の成果物から JSON は公開対象です。Pages の private 公開は Enterprise Cloud を使う組織の private/internal repository 由来の project site が対象で、この個人アカウント所有のリポジトリでは利用できません。リポジトリを private にするだけで Pages の JSON を隠すこともできません。[GitHub Pages の private 公開](https://docs.github.com/en/enterprise-cloud@latest/pages/getting-started-with-github-pages/about-privately-published-github-pages-sites)
+
+DBが更新されても、Pages 上の表示データは次回の静的データ生成・デプロイ後に更新されます。RLSを変更する場合は、Web実装とは別のDB作業としてバックアップ・検証・修正・ロールバックの手順を用意する。
 
 ## 構成2: Vercel
 
