@@ -9,6 +9,7 @@
   `birthplace`、`last_seen_team_id`、`last_seen_jersey_number`、`old_player_id`、
   `entity_type`、`created_at`、`updated_at`）で、廃止済みの `nationality` は存在しないことを確認した。
   その他のテーブルは上記取得日時のスナップショットのまま。
+- 2026-12-23にユーザーからlive `players.position` 追加済みとの連絡あり。REST OpenAPIからの再取得は行っていないため、上記スナップショットの列一覧は未更新。
 
 ## テーブル一覧
 

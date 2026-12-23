@@ -106,15 +106,28 @@ def upsert_game_team_stats(rows: list[dict[str, Any]]) -> None:
 
 
 def upsert_players(rows: list[dict[str, Any]]) -> None:
-    normalized_rows: list[dict[str, Any]] = []
+    rows_with_position: list[dict[str, Any]] = []
+    rows_without_position: list[dict[str, Any]] = []
     for row in rows:
         normalized = dict(row)
         if 'player_slot_category' in normalized:
             normalized['player_slot_category'] = normalize_player_slot_category(
                 normalized['player_slot_category']
             )
-        normalized_rows.append(normalized)
-    upsert_rows('players', normalized_rows, on_conflict='player_id')
+        if 'position' in normalized:
+            position = normalized['position']
+            position_text = str(position).strip() if position is not None else ''
+            if position_text:
+                normalized['position'] = position_text
+                rows_with_position.append(normalized)
+                continue
+            normalized.pop('position')
+        rows_without_position.append(normalized)
+
+    # Supabase bulk upsert includes the union of row keys. Separate the groups so
+    # rows without a fetched position never send NULL over an existing profile value.
+    upsert_rows('players', rows_without_position, on_conflict='player_id')
+    upsert_rows('players', rows_with_position, on_conflict='player_id')
 
 
 def upsert_player_game_stats(rows: list[dict[str, Any]]) -> None:

@@ -201,7 +201,7 @@ def inspect_player(
             fetched_league, fetched_birthplace, fetch_status = cached
             fetch_source = "cache"
         else:
-            _, fetched_league, fetched_birthplace, fetch_status = fetch_profile(player_id, timeout)
+            _, fetched_league, fetched_birthplace, _, fetch_status = fetch_profile(player_id, timeout)
             fetch_source = "official"
 
     fetched_values = {

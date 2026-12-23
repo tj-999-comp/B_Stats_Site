@@ -299,6 +299,32 @@ python -m scripts.dev.fill_missing_player_profile_fields \
 `scripts/dev/upsert_players_json.py` を実行する前にliveスキーマ、重複ID、
 `last_seen_team_id` の参照整合性を個別に確認する。
 
+**正本JSONのプロフィール取得:** `scripts/dev/enrich_players_profile.py`、
+`scripts/dev/fetch_profile_fields_parallel.py`
+
+- 公式 `roster_detail` ページから現在のポジション、登録国籍、出身地を取得する
+- 現在のポジションは `position` に保存する。`PG/SG` 等の複数表記はそのまま保持する
+- 既存の非NULLポジションは、取得に失敗したり公式欄が空だったりしても消さない
+- live `players.position` は追加済みとユーザーから報告されている。プロフィール値は空欄を除外し、ポジション有り・無しのupsertを分けて既存値を保護する
+- 試行時は小さい `--limit` と別 `--output` を指定し、正本JSONを直接上書きしない
+
+```bash
+python -m scripts.dev.fetch_profile_fields_parallel \
+  --input scraper/data/players.json \
+  --output /tmp/players_profile_preview.json \
+  --limit 1 \
+  --workers 1
+```
+
+プロフィールJSONからDBへ取り込む前に、次のdry-runで変換件数とポジション有無を確認する。このモードはDBへ接続しない。
+
+```bash
+python -m scripts.dev.upsert_players_json \
+  --input /tmp/players_profile_preview.json \
+  --limit 5 \
+  --dry-run
+```
+
 正本候補は、監査済みliveスナップショットを基準に、分類レポートの除外IDと
 プロフィール監査の提案差分だけを適用して `/tmp` へ生成する。既存の正本は上書きしない。
 
@@ -327,6 +353,7 @@ python -m scripts.dev.build_players_canonical_candidate \
 | `scripts/dev/audit_players_snapshot.py` | live playersスナップショットと正本の差分監査 |
 | `scripts/dev/classify_player_entities.py` | 追跡済みゲームJSONによる選手・スタッフ候補分類 |
 | `scripts/dev/fill_missing_player_profile_fields.py` | 欠損プロフィールの選手別監査・差分補完 |
+| `scripts/dev/fetch_profile_fields_parallel.py` | 現在のポジション、登録国籍、出身地の並列取得 |
 | `scripts/dev/build_players_canonical_candidate.py` | 監査済み入力から上書きなしで正本候補を生成 |
 | `scripts/dev/enrich_players_profile.py` | 正本JSONのプロフィール補完（出力先を分けて使用） |
 | `scripts/dev/build_player_id_map.py` | 明示した旧IDの名寄せ候補生成 |

@@ -1,4 +1,4 @@
-"""players.json のプロフィール情報を補完する。"""
+"""players.json の公式プロフィール項目を補完する。"""
 
 from __future__ import annotations
 
@@ -155,7 +155,7 @@ def enrich_players(
     delay: float = 0.2,
     limit: int | None = None,
 ) -> list[dict[str, Any]]:
-    """league_registered_nationality / birthplace / player_slot_category を補完する。
+    """現在のpositionとleague_registered_nationality等を公式プロフィールから補完する。
 
     player_id_map: {old_player_id: player_id} を渡すと、旧IDの選手は
     新IDでプロフィールページをフェッチする。
@@ -171,6 +171,7 @@ def enrich_players(
             if not _has_text(p.get('league_registered_nationality'))
             or not _has_text(p.get('birthplace'))
             or not _has_text(p.get('player_slot_category'))
+            or not _has_text(p.get('position'))
         ]
         skipped = len(target_players) - len(to_enrich)
         if skipped:
@@ -226,8 +227,14 @@ def enrich_players(
         response.raise_for_status()
 
         soup = BeautifulSoup(response.text, 'html.parser')
+        position = extract_profile_value(soup, 'ポジション')
         league_nationality = extract_profile_value(soup, 'リーグ登録国籍')
         birthplace = extract_profile_value(soup, '出身地')
+
+        # ポジションはプロフィール上の現在値なので、取得できた値で更新する。
+        # PG/SG のような複数表記も公式文字列のまま保持する。
+        if _has_text(position):
+            player['position'] = position
 
         if not _has_text(player.get('league_registered_nationality')) and _has_text(league_nationality):
             player['league_registered_nationality'] = league_nationality
@@ -242,7 +249,7 @@ def enrich_players(
 
         print(
             f'[{index}/{total}] player_id={player_id} '
-            f'league_nationality={league_nationality!r} birthplace={birthplace!r} '
+            f'position={position!r} league_nationality={league_nationality!r} birthplace={birthplace!r} '
             f'=> player_slot_category={player_slot_category!r}'
         )
 
@@ -316,7 +323,7 @@ def run(
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description='players.json の league_registered_nationality / birthplace / player_slot_category を補完する'
+        description='players.json の現在のposition / league_registered_nationality / birthplace等を補完する'
     )
     parser.add_argument(
         '--input',
