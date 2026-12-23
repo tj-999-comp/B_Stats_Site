@@ -918,6 +918,12 @@ ALTER TABLE players
     ADD COLUMN IF NOT EXISTS birthplace TEXT;
 
 ALTER TABLE players
+    ADD COLUMN IF NOT EXISTS position TEXT;
+
+COMMENT ON COLUMN players.position IS
+    'Current position from the official player profile. Composite values such as PG/SG are preserved.';
+
+ALTER TABLE players
     ADD COLUMN IF NOT EXISTS entity_type TEXT NOT NULL DEFAULT 'player';
 
 UPDATE players

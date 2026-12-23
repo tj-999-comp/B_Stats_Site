@@ -45,6 +45,7 @@
 - `player_slot_category`: 日本人選手・外国籍選手・帰化選手の区分
 - `league_registered_nationality`: リーグ登録国籍
 - `birthplace`: 出身地
+- `position`: B.LEAGUE公式プロフィール上の現在のポジション。`PG/SG` のような複数表記はそのまま保持する
 
 この契約は `01_base_schema.sql`（基本列）、`05_batch_game_and_players_columns.sql`（プロフィール列）、
 `00_rebuild_all.sql`（統合版）、`docs/table_definition.md` で同期させる。
@@ -117,6 +118,7 @@
     - `players.player_slot_category`
     - `players.league_registered_nationality`
     - `players.birthplace`
+    - `players.position`
     - `players.entity_type`
   - ファイル分散を減らし、実行漏れを防ぐ
 
@@ -178,7 +180,7 @@ where table_schema = 'public'
   and (
     (table_name = 'games' and column_name in ('game_datetime','game_date','game_type'))
     or (table_name = 'players' and column_name in (
-      'player_slot_category','league_registered_nationality','birthplace',
+      'player_slot_category','league_registered_nationality','birthplace','position',
       'entity_type','old_player_id'
     ))
   )
@@ -195,7 +197,7 @@ order by table_name;
 with expected(column_name) as (
     values
         ('player_id'), ('player_name_j'), ('player_name_e'),
-        ('player_slot_category'), ('league_registered_nationality'), ('birthplace'),
+        ('player_slot_category'), ('league_registered_nationality'), ('birthplace'), ('position'),
         ('last_seen_team_id'), ('last_seen_jersey_number'), ('old_player_id'),
         ('entity_type'), ('created_at'), ('updated_at')
 ), actual as (
@@ -246,7 +248,7 @@ where table_schema = 'public'
 
 ### 判定B: 追加カラムが全て存在する
 
-- 合格条件: 結果件数が **8件**（不足0件）
+- 合格条件: 結果件数が **9件**（不足0件）
 - 対象:
   - `games.game_datetime`
   - `games.game_date`
@@ -254,6 +256,7 @@ where table_schema = 'public'
   - `players.player_slot_category`
   - `players.league_registered_nationality`
   - `players.birthplace`
+  - `players.position`
   - `players.entity_type`
   - `players.old_player_id`
 
@@ -264,7 +267,7 @@ where table_schema = 'public'
   and (
     (table_name = 'games' and column_name in ('game_datetime','game_date','game_type'))
     or (table_name = 'players' and column_name in (
-      'player_slot_category','league_registered_nationality','birthplace',
+      'player_slot_category','league_registered_nationality','birthplace','position',
       'entity_type','old_player_id'
     ))
   );

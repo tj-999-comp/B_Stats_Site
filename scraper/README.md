@@ -167,6 +167,32 @@ python -m scripts.dev.classify_player_entities \
 公式 `roster_detail` の取得は、小さい対象と別レポートで先に確認します。
 `--apply` を指定しない限りlive DBは更新されません。
 
+正本JSONのプロフィール補完では、現在のポジションも取得します。複数表記は公式文字列のまま保存します。
+試行時は `--limit`、`--workers 1`、別の `--output` を使い、取得結果を正本へ直接書き戻さないでください。
+
+プロフィール値のfixtureテストは、リポジトリルートから実行します。
+
+```bash
+python -m unittest discover -s tests -v
+```
+
+```bash
+python -m scripts.dev.fetch_profile_fields_parallel \
+  --input scraper/data/players.json \
+  --output /tmp/players_profile_preview.json \
+  --limit 1 \
+  --workers 1
+```
+
+取得結果を確認してから選手JSON upsertを行います。`--dry-run` はDBに接続せず、変換件数とpositionの有無だけを表示します。
+
+```bash
+python -m scripts.dev.upsert_players_json \
+  --input /tmp/players_profile_preview.json \
+  --limit 5 \
+  --dry-run
+```
+
 ```bash
 python -m scripts.dev.fill_missing_player_profile_fields \
   --players-input /tmp/players_live_snapshot.json \
@@ -264,7 +290,8 @@ upsert_games.py（別コマンドとして独立実行）
 | `scripts/dev/classify_player_entities.py` | **選手分類**。全月次JSONの試合通算行を根拠にスタッフ候補とダミーIDを分離する |
 | `scripts/dev/fill_missing_player_profile_fields.py` | **差分プロフィール補完**。取得結果と提案差分を選手単位で記録し、`--apply` 指定時だけ欠損列をDB更新する |
 | `scripts/dev/build_players_canonical_candidate.py` | **正本候補生成**。監査済みlive、分類、補完提案を統合し、既存正本を上書きせず別JSONへ出力する |
-| `scripts/dev/enrich_players_profile.py` | **正本JSONのプロフィール補完**。検証時は小さい `--limit` と別 `--output` を使用する |
+| `scripts/dev/enrich_players_profile.py` | **正本JSONの公式プロフィール補完**。現在のポジション、登録国籍、出身地を取得する。検証時は小さい `--limit` と別 `--output` を使用する |
+| `scripts/dev/fetch_profile_fields_parallel.py` | **プロフィール項目の並列取得**。現在のポジション、登録国籍、出身地を取得し、検証時は小さい `--limit` と別 `--output` を使用する |
 
 #### 設定・基盤系
 
