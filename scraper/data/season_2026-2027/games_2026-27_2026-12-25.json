@@ -1,6 +1,6 @@
 {
   "season": "2026-27",
-  "generated_at": "2026-12-25T13:10:55.678370+00:00",
+  "generated_at": "2026-12-25T14:11:13.053621+00:00",
   "include_play_by_play": false,
   "start_date": "2026-12-25",
   "end_date": "2026-12-25",
@@ -8901,7 +8901,7 @@
     },
     {
       "schedule_key": 506698,
-      "source_tab": "2",
+      "source_tab": "4",
       "game": {
         "Code": 546,
         "ScheduleKey": 506698,
