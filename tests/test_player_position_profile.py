@@ -24,6 +24,24 @@ class PlayerPositionProfileTests(unittest.TestCase):
             "unfamiliar": ("<dl><dt>ポジション</dt><dd>G・F</dd></dl>", "G・F"),
             "missing": ("<dl><dt>身長</dt><dd>190cm</dd></dl>", None),
             "empty": ("<dl><dt>ポジション</dt><dd>  </dd></dl>", None),
+            "official_stats_table": (
+                '<table><tr><th>シーズン</th><th>ポジション</th></tr>'
+                '<tr><th>SEASON</th><th>PO</th></tr>'
+                '<tr><td>2025-26</td><td></td></tr>'
+                '<tr><td>2024-25</td><td>C</td></tr></table>',
+                "C",
+            ),
+            "official_composite_table": (
+                '<table><tr><th>ポジション</th></tr>'
+                '<tr><th>PO</th></tr><tr><td>PG/SG</td></tr></table>',
+                "PG/SG",
+            ),
+            "table_without_position_value": (
+                '<table><tr><th>シーズン</th><th>ポジション</th></tr>'
+                '<tr><th>SEASON</th><th>PO</th></tr>'
+                '<tr><td>2025-26</td><td>-</td></tr></table>',
+                None,
+            ),
         }
 
         for case_name, (html, expected) in fixtures.items():
