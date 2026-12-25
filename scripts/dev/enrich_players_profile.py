@@ -75,6 +75,28 @@ def _extract_from_th_td(soup: BeautifulSoup, label: str) -> str | None:
     return None
 
 
+def _extract_from_table_column(soup: BeautifulSoup, label: str) -> str | None:
+    """列見出しの下に並ぶプロフィール値を、先頭の非空データ行から取得する。"""
+    for table in soup.find_all('table'):
+        rows = table.find_all('tr')
+        for header_index, row in enumerate(rows):
+            header_cells = row.find_all(['th', 'td'], recursive=False)
+            labels = [_norm_text(cell.get_text(' ', strip=True)) for cell in header_cells]
+            if label not in labels:
+                continue
+
+            column_index = labels.index(label)
+            for data_row in rows[header_index + 1:]:
+                cells = data_row.find_all(['th', 'td'], recursive=False)
+                if len(cells) <= column_index or not data_row.find_all('td', recursive=False):
+                    continue
+                value = _norm_text(cells[column_index].get_text(' ', strip=True))
+                if value and value not in {'-', '—'}:
+                    return value
+            break
+    return None
+
+
 def _extract_from_li_strings(soup: BeautifulSoup, label: str) -> str | None:
     for li in soup.find_all('li'):
         strings = [_norm_text(text) for text in li.stripped_strings]
@@ -92,7 +114,12 @@ def _extract_from_li_strings(soup: BeautifulSoup, label: str) -> str | None:
 
 
 def extract_profile_value(soup: BeautifulSoup, label: str) -> str | None:
-    for extractor in (_extract_from_dt_dd, _extract_from_th_td, _extract_from_li_strings):
+    for extractor in (
+        _extract_from_dt_dd,
+        _extract_from_th_td,
+        _extract_from_table_column,
+        _extract_from_li_strings,
+    ):
         value = extractor(soup, label)
         if value:
             return value

@@ -33,7 +33,8 @@ head -n 5 /tmp/fantasy-players.csv
 - HTTP `200`。
 - `Content-Type: text/csv; charset=utf-8`。
 - CSVにヘッダーと1行以上のデータがある。
-- ヘッダーは `game_date,season,schedule_key,team_id,team_name,opponent_team_id,player_id,player_name,games_played,average_points,average_total_rebounds,average_assists,average_steals,average_blocks,average_fouls_drawn,average_turnovers,average_blocks_received,average_fouls,average_fga,average_fgm,average_fta,average_ftm,average_eff` の順。
+- ヘッダーは `game_date,season,schedule_key,team_id,team_name,opponent_team_id,player_id,player_name,position,games_played,average_points,average_total_rebounds,average_assists,average_steals,average_blocks,average_fouls_drawn,average_turnovers,average_blocks_received,average_fouls,average_fga,average_fgm,average_fta,average_ftm,average_eff` の順。
+- `position` はDBのプロフィール値と一致し、未設定なら空欄。
 - 同じ試合の両チームで `schedule_key` が同じ、`opponent_team_id` が相手の `team_id` と一致する。
 - `average_eff` の降順。空欄は末尾。同値の場合は `schedule_key`、`team_id`、`player_id` の昇順。
 - `games_played` は1以上。平均値は小数1桁などに丸められていない。
@@ -93,6 +94,7 @@ DB読み取り失敗や公式スケジュール取得失敗を故意に起こす
 - [ ] 対象Project Refが `qfmshiofngobktwfhltv` と一致する。
 - [ ] 正常な試合日がHTTP 200・CSVで、ヘッダーとデータ行を返す。
 - [ ] CSVの列名と列順が仕様どおり。
+- [ ] `position` がプロフィール値と一致し、未設定の選手では空欄。
 - [ ] 対戦カードの `schedule_key` と対戦相手IDが整合している。
 - [ ] `average_eff` が降順、空欄が末尾、同値順が安定している。
 - [ ] 同シーズンの試合日スキップが正しい。

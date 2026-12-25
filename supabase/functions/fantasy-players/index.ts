@@ -296,7 +296,7 @@ export default {
 
       const { data: affiliations, error: affiliationsError } = await ctx
         .supabaseAdmin.from("player_affiliations").select(
-          "player_id, team_id, players!inner(player_name_j)",
+          "player_id, team_id, players!inner(player_name_j, position)",
         ).in("team_id", scheduledTeamIds).is("valid_to", null);
 
       if (affiliationsError || !affiliations) {
@@ -308,8 +308,8 @@ export default {
 
       const candidatePlayers = affiliations.flatMap((affiliation) => {
         const playerRelation = affiliation.players as unknown as
-          | { player_name_j: string }
-          | { player_name_j: string }[]
+          | { player_name_j: string; position: string | null }
+          | { player_name_j: string; position: string | null }[]
           | null;
         const player = Array.isArray(playerRelation)
           ? playerRelation[0]
@@ -319,6 +319,7 @@ export default {
           player_id: affiliation.player_id,
           team_id: affiliation.team_id,
           player_name: player.player_name_j,
+          position: player.position,
         }];
       });
 
@@ -501,6 +502,7 @@ export default {
                 : game.home_team_id,
               player_id: player.player_id,
               player_name: player.player_name,
+              position: player.position,
               games_played: playerAverage.games_played,
               average_points: playerAverage.averages.points,
               average_total_rebounds: playerAverage.averages.total_rebounds,
@@ -553,6 +555,7 @@ export default {
         "opponent_team_id",
         "player_id",
         "player_name",
+        "position",
         "games_played",
         "average_points",
         "average_total_rebounds",

@@ -115,6 +115,7 @@ CLIが作るサンプルFunctionはAPIキーを要求する設定の場合があ
 | `opponent_team_id` | 対戦相手チームID |
 | `player_id` | 選手ID |
 | `player_name` | 選手名（表示用） |
+| `position` | 選手ポジション。公式プロフィールの値を保持し、未設定時は空欄。 |
 | `games_played` | 平均の分母にした出場試合数 |
 | `average_points` | 平均得点 |
 | `average_total_rebounds` | 平均トータルリバウンド |
@@ -129,13 +130,13 @@ CLIが作るサンプルFunctionはAPIキーを要求する設定の場合があ
 | `average_fta` / `average_ftm` | 平均フリースロー試投数 / 成功数 |
 | `average_eff` | `player_game_stats.efficiency` のシーズン平均。Sheets側のEFF計算と照合する参考値。 |
 
-列の順序は上表のとおり。対戦相手はIDのみ返し、チーム名・選手名は表示のために返す。1試合に出る両チームについて、対象チームごとに選手1人を1行として出力する。試合日の候補選手は対象チームの所属情報から選び、シーズン平均は `player_id` 単位で集計する。移籍前後で `team_id` が異なる選手も、同じ `player_id` の正の出場時間を持つ試合を合算することを、今季2チームで出場した2選手の実データで確認済み。`average_eff` は公開FunctionのCSVに追加されている照合用の列であり、候補一覧の順位は各平均スタッツからSheets側で計算する。
+列の順序は上表のとおり。対戦相手はIDのみ返し、チーム名・選手名は表示のために返す。`position` は `players.position` の現在値を返し、複数ポジション表記はそのまま保持する。未設定の場合はCSVの空欄にする。1試合に出る両チームについて、対象チームごとに選手1人を1行として出力する。試合日の候補選手は対象チームの所属情報から選び、シーズン平均は `player_id` 単位で集計する。移籍前後で `team_id` が異なる選手も、同じ `player_id` の正の出場時間を持つ試合を合算することを、今季2チームで出場した2選手の実データで確認済み。`average_eff` は公開FunctionのCSVに追加されている照合用の列であり、候補一覧の順位は各平均スタッツからSheets側で計算する。
 
 CSVの形の例（数値・ID・名前は説明用の架空値）:
 
 ```csv
-game_date,season,schedule_key,team_id,team_name,opponent_team_id,player_id,player_name,games_played,average_points,average_total_rebounds,average_assists,average_steals,average_blocks,average_fouls_drawn,average_turnovers,average_blocks_received,average_fouls,average_fga,average_fgm,average_fta,average_ftm,average_eff
-2026-12-07,2026-27,51000001,100,チームA,200,7001,選手A,10,15.2,6.1,3.4,1.2,0.8,4.1,2.0,0.3,2.1,12.0,5.5,4.0,3.0,18.9
+game_date,season,schedule_key,team_id,team_name,opponent_team_id,player_id,player_name,position,games_played,average_points,average_total_rebounds,average_assists,average_steals,average_blocks,average_fouls_drawn,average_turnovers,average_blocks_received,average_fouls,average_fga,average_fgm,average_fta,average_ftm,average_eff
+2026-12-07,2026-27,51000001,100,チームA,200,7001,選手A,PG/SG,10,15.2,6.1,3.4,1.2,0.8,4.1,2.0,0.3,2.1,12.0,5.5,4.0,3.0,18.9
 ```
 
 B.LEAGUE公式のEFFは、得点・アシスト・ブロック・スティール・被ファウル・トータルリバウンドを加点し、ターンオーバー・被ブロック・ファウル・シュート失敗を減点する。2Pと3Pの失敗数の合計は `FGA - FGM` なので、Sheets の式は次の形にできる。
@@ -344,7 +345,7 @@ JSONエラーの本文例:
 
 ### ステップ11: CSVの内容を確かめる
 
-公開URLのCSVをGoogle Sheetsまたはテキストエディターで確認する。1行が「1試合の1チームの1選手」になっているか、日付・シーズン・試合ID・チームID・対戦相手ID・選手ID・表示名・出場試合数・EFF計算に必要な平均スタッツがあるかを見る。スタッフ行や、指定日（またはスキップ後の日）の対戦相手でないチームが混ざっていないことも確認する。
+公開URLのCSVをGoogle Sheetsまたはテキストエディターで確認する。1行が「1試合の1チームの1選手」になっているか、日付・シーズン・試合ID・チームID・対戦相手ID・選手ID・表示名・ポジション・出場試合数・EFF計算に必要な平均スタッツがあるかを見る。`position` が選手プロフィールと一致し、未設定なら空欄であることも確認する。スタッフ行や、指定日（またはスキップ後の日）の対戦相手でないチームが混ざっていないことも確認する。
 
 平均値は小数1桁などへ先に丸めない。必要な平均項目に空欄がある選手では、Sheets側のEFF欄も空欄にする。今季は出場時間が正の行が5,414件あり、公式EFF欠損は0件だった。成績平均の分母は正の出場時間を持つ試合数とする。移籍選手の平均は同一 `player_id` の今季出場を所属チーム間で合算する。
 
